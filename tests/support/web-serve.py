@@ -109,7 +109,9 @@ stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 stale.bind(bound_path)
 stale.close()
 assert os.path.exists(bound_path)
-child = subprocess.Popen([NODE, SERVE, ROOT], env=env(WEB_SOCKET=bound_path, MARK="bound"))
+child = subprocess.Popen(
+    [NODE, SERVE, ROOT], env=env(WEB_SOCKET=bound_path, MARK="bound")
+)
 try:
     answers(bound_path, "bound")
 finally:
@@ -145,7 +147,11 @@ refused(file_path, "exists and is not a socket")
 
 # 6. Neither: it refuses to start, and says why.
 refusal = subprocess.run(
-    [NODE, SERVE, ROOT], env=env(MARK="none"), capture_output=True, text=True, timeout=60
+    [NODE, SERVE, ROOT],
+    env=env(MARK="none"),
+    capture_output=True,
+    text=True,
+    timeout=60,
 )
 assert refusal.returncode != 0, refusal.returncode
 assert "no listening socket" in refusal.stderr, refusal.stderr
