@@ -88,13 +88,19 @@ in
 
   # The health wait runs as the unit's ExecStartPost, so the unit counts as started only
   # once the URL answers. It fails the unit at the deadline, instead of hanging the switch.
+  # `rakazo-wait-http [--unix-socket PATH] URL`.
   waitHttp = pkgs.writeShellApplication {
     name = "rakazo-wait-http";
     runtimeInputs = [ pkgs.curl ];
     text = ''
+      socket=()
+      if [ "''${1:-}" = --unix-socket ]; then
+        socket=(--unix-socket "$2")
+        shift 2
+      fi
       url=$1
       deadline=$((SECONDS + ${toString cfg.startTimeout}))
-      until curl -fsS -o /dev/null --max-time 5 "$url"; do
+      until curl -fsS "''${socket[@]}" -o /dev/null --max-time 5 "$url"; do
         if [ "$SECONDS" -ge "$deadline" ]; then
           echo "rakazo: $url did not answer within ${toString cfg.startTimeout}s" >&2
           exit 1

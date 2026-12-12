@@ -39,6 +39,8 @@ Packages, checks and the dev shell are built for `x86_64-linux` only.
 | `eval` | NixOS systems with the module's options set several ways evaluate, assertions included. |
 | `compose-drift`, `compose-drift-detects` | `lib/manifest.nix` still matches upstream's Compose file, and the check notices when it does not. |
 | `native-stack` | A VM boots the whole stack and `rakazo-check` passes against its live units. |
+| `web-socket` | A VM serves the web UI on the unix socket systemd creates for it: its owner and mode, socket activation, the group that may dial it, restarts and stops, and the tunnel connector's unit settings (the connector itself is not run). |
+| `rakazo-web-serve` | The wrapper that runs the web UI on its socket, run four ways against a stand-in bundle: socket activation, a `WEB_SOCKET` path, and refusing a live socket, a regular file, or no socket. |
 | `computer-isolation` | In VMs, bot networks reach the internet and DNS, not the host or its LAN. |
 | `rakazo-check`, `rakazo-secrets`, `rakazo-update`, `upstream-update` | The tools, against fakes. |
 | `nix-lint`, `shared-config`, `ci-pins`, `dependabot`, `check-names`, `workflows` | The repository's own files. |

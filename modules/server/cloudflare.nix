@@ -39,8 +39,20 @@ in
       tunnels.${cfg.cloudflare.tunnel} = {
         inherit (cfg.cloudflare) credentialsFile;
         default = "http_status:404";
-        ingress.${cfg.cloudflare.hostname} = "http://127.0.0.1:${toString cfg.webPort}";
+        ingress.${cfg.cloudflare.hostname} =
+          if cfg.webSocketPath != "" then
+            "unix:${cfg.webSocketPath}"
+          else
+            "http://127.0.0.1:${toString cfg.webPort}";
       };
+    };
+
+    # The connector runs as a dynamic user, so it reaches the web socket (group rakazo-web,
+    # see modules/nixos.nix) through a supplementary group.
+    systemd.services = lib.mkIf (cfg.webSocketPath != "") {
+      "cloudflared-tunnel-${cfg.cloudflare.tunnel}".serviceConfig.SupplementaryGroups = [
+        "rakazo-web"
+      ];
     };
 
     assertions = [

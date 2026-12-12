@@ -14,6 +14,8 @@
   # variable of the same meaning (see the top of the script).
   secretsFile ? "/run/agenix/rakazo.env",
   webPort ? 5173,
+  # Set when the web UI is served on a unix socket (services.rakazo-nix.webSocketPath).
+  webSocketPath ? "",
   apiPort ? 3100,
   # The bot computer image the module loads into Docker, by the name the supervisor
   # starts bots from.
@@ -33,6 +35,10 @@
   # The user whose session runs that service.
   beeperDesktopUser ? null,
 }:
+let
+  # The web UI's URL for curl: the loopback port, or the socket's own host name.
+  webUrl = if webSocketPath == "" then "http://127.0.0.1:${toString webPort}" else "http://127.0.0.1";
+in
 writeShellApplication {
   name = "rakazo-check";
   runtimeInputs = [
@@ -49,7 +55,10 @@ writeShellApplication {
   text = ''
     socket=''${RAKAZO_DOCKER_SOCKET:-/run/docker.sock}
     secrets=''${RAKAZO_CHECK_SECRETS_FILE:-${secretsFile}}
-    web_url=''${RAKAZO_CHECK_WEB_URL:-http://127.0.0.1:${toString webPort}}
+    web_url=''${RAKAZO_CHECK_WEB_URL:-${webUrl}}
+    web_socket=''${RAKAZO_CHECK_WEB_SOCKET-${webSocketPath}}
+    web_curl=(curl)
+    if [ -n "$web_socket" ]; then web_curl=(curl --unix-socket "$web_socket"); fi
     api_url=''${RAKAZO_CHECK_API_URL:-http://127.0.0.1:${toString apiPort}}
     # Empty means backups are off and the check is skipped.
     backup_dir=''${RAKAZO_CHECK_BACKUP_DIR-${backupDir}}
@@ -166,7 +175,7 @@ writeShellApplication {
 
     check_health() {
       local health
-      curl -fsS -o /dev/null --max-time 10 "$web_url/" 2>/dev/null ||
+      "''${web_curl[@]}" -fsS -o /dev/null --max-time 10 "$web_url/" 2>/dev/null ||
         fail health "the web UI at $web_url does not answer" "read 'sudo rakazo logs web'"
       if ! health=$(curl -fsS --max-time 10 "$api_url/health" 2>/dev/null) ||
         ! jq -e '.ok == true' <<<"$health" >/dev/null; then
@@ -174,7 +183,7 @@ writeShellApplication {
       fi
       # The UI reaches the API through its own proxy by service name. The
       # API answering on its own port doesn't prove that path works.
-      if ! health=$(curl -fsS --max-time 10 "$web_url/api/auth/ok" 2>/dev/null) ||
+      if ! health=$("''${web_curl[@]}" -fsS --max-time 10 "$web_url/api/auth/ok" 2>/dev/null) ||
         ! jq -e '.ok == true' <<<"$health" >/dev/null; then
         fail health "the web UI is up but can't reach the API through its proxy ($web_url/api/auth/ok)" \
           "check that web reaches the API: 'sudo rakazo logs rakazo-web', and that API_PROXY_TARGET points at $api_url"

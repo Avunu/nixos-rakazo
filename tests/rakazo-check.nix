@@ -162,6 +162,25 @@ runCommand "rakazo-check-test"
     RAKAZO_CHECK_BRIDGE_URL= expect beeper-off 0 '^ok +images'
     grep -q beeper <<<"$output" && failed "beeper-off: still checked Beeper"
 
+    # With a web socket the UI is probed over it. Nothing listens on the TCP URL yet, so a pass
+    # can only have come through the socket.
+    serve "unix:$PWD/web.sock" '{"/": {}, "/api/auth/ok": {"ok": true}}'
+    (
+      servers=()
+      export RAKAZO_CHECK_WEB_SOCKET=$PWD/web.sock RAKAZO_CHECK_WEB_URL=http://127.0.0.1:18090
+      expect web-socket 0 '^ok +health +web UI answers at http://127.0.0.1:18090'
+      kill "''${servers[@]}"
+    ) || failed "web-socket: the UI did not answer over its socket"
+    # Now something answers on the TCP URL. With no socket the check must still fail, rather than
+    # use that TCP answer.
+    serve tcp:18090 '{"/": {}, "/api/auth/ok": {"ok": true}}'
+    (
+      servers=()
+      export RAKAZO_CHECK_WEB_SOCKET=$PWD/no-such.sock RAKAZO_CHECK_WEB_URL=http://127.0.0.1:18090
+      expect web-socket-missing fail '^FAIL +health +the web UI at http://127.0.0.1:18090 does not answer'
+      kill "''${servers[@]}"
+    ) || failed "web-socket-missing: the probe fell back to TCP"
+
     kill "''${servers[@]}"
     touch $out
   ''

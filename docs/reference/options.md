@@ -1638,8 +1638,9 @@ string
 
 The origin browsers reach Rakazo at, without a path: sign-in, cookies and
 links are made for it, and the web server accepts its host name\. The web
-server itself still listens on 127\.0\.0\.1, so anything but the default needs
-a reverse proxy or tunnel in front (see ` cloudflare `)\.
+server listens only on this host (a 127\.0\.0\.1 port, or the socket in
+` webSocketPath `), so anything but the default needs a reverse proxy or
+tunnel in front (see ` cloudflare `)\.
 
 
 
@@ -2122,7 +2123,7 @@ attribute set
 
 
 
-Port of the web UI\. It is always bound to 127\.0\.0\.1 only\.
+Port of the web UI, bound to 127\.0\.0\.1 only\. With ` webSocketPath ` set, nothing listens on it, but it still sets the default ` publicUrl `\.
 
 
 
@@ -2135,6 +2136,40 @@ Port of the web UI\. It is always bound to 127\.0\.0\.1 only\.
 
 ```nix
 5173
+```
+
+
+
+## services\.rakazo-nix\.webSocketPath
+
+
+
+Serve the web UI on this unix socket instead of a TCP port\. systemd creates the
+socket (` rakazo-web.socket `), owned by the web user and its group, mode 0660, and
+the web unit listens on it, so nothing binds a web port\. ` cloudflare ` connects to
+the socket\. The socket must be in its own directory, not directly in /run, and
+shorter than 108 bytes (the kernel’s limit)\. The API stays on 127\.0\.0\.1, where the
+web server reaches it\.
+
+
+
+*Type:*
+string
+
+
+
+*Default:*
+
+```nix
+""
+```
+
+
+
+*Example:*
+
+```nix
+"/run/rakazo-web/web.sock"
 ```
 
 

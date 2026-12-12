@@ -40,7 +40,7 @@ overrides it); the owner has no URL secret.
 
 `services.rakazo-nix.publicUrl` (default `http://127.0.0.1:5173`) is the origin browsers use.
 It sets `WEB_ORIGIN`, `BETTER_AUTH_URL` and `API_URL`, and the web server's accepted host.
-The web server still listens on loopback only.
+The web server listens only on this host: a loopback port, or the socket of `webSocketPath`.
 
 For a Cloudflare tunnel, `services.rakazo-nix.cloudflare` runs NixOS's `services.cloudflared`
 and sets `publicUrl`:
@@ -53,6 +53,23 @@ services.rakazo-nix.cloudflare = {
   hostname = "rakazo.example.com";
 };
 ```
+
+To serve the web UI on a unix socket instead of a port, set `services.rakazo-nix.webSocketPath`,
+for example `/run/rakazo-web/web.sock`. systemd creates the socket as `rakazo-web.socket`, owned
+by the `rakazo-web` user and group with mode 0660, and hands it to the web unit, which listens on
+it through `rakazo-web-serve` (`pkgs/rakazo-web-serve.mjs`). Nothing binds the web port. With
+`cloudflare` on, the tunnel connects to the socket and its connector joins the `rakazo-web` group.
+The socket must be in its own directory, not directly in `/run` and not inside `stateDir`. Its
+path must be under 108 bytes and use only letters, digits and `. _ / + -`. A missing directory is
+created with the web user's ownership; an existing one keeps its own settings.
+
+Without `cloudflare`, nothing reaches the socket except root and the `rakazo-web` group, so put a
+reverse proxy in that group and set `publicUrl` yourself: its default still names the web port.
+
+The socket keeps accepting while the web unit is down, so a request that arrives during a restart
+waits for the new process instead of failing. A request already in progress when the unit stops is
+cut. Stopping `rakazo-web` or `rakazo-api` alone does not keep the UI down: the next request starts
+them again. To take the UI down, stop `rakazo-web.socket`, or `rakazo.target` for the whole stack.
 
 ## The first account
 
