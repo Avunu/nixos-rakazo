@@ -1,16 +1,16 @@
 # rakazo-nix
 
-Nix packaging for [Rakazo](https://github.com/elie222/rakazo), an AI-agent app whose bots each work on a Linux desktop of their own.
+Nix packaging for [Rakazo](https://github.com/elie222/rakazo), an AI-agent app whose bots each work on a Linux desktop of their own: a NixOS server module, a desktop module, and a development shell for Rakazo itself.
 
-**Documentation:** [docs/](docs/README.md).
+**Documentation:** [docs.avunu.net/rakazo-nix/](https://docs.avunu.net/rakazo-nix/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
 
-One flake, three jobs:
+## What it provides
 
--   **Run a server.** `nixosModules.server` runs the API, worker, web UI and PostgreSQL as native systemd units, with hardened units, a database that has no owner password, snapshots before each migration, daily backups and a `rakazo-check` command. Bot computers run on Docker or Incus. A Cloudflare tunnel can publish it (`cloudflare`, `publicUrl`).
--   **Connect your own machine.** `nixosModules.desktop` gives bots read-only access to things on a user's machine (a Beeper bridge, published on your tailnet with `connectors.beeper.tailscale`), transcribes meetings there, and installs the desktop app and command-line client. [Connectors](docs/desktop/connectors.md) covers letting a server reach it; `connectors.privateHosts` on the server allows those hosts ([Connectors from a private network](docs/production/connectors.md)).
--   **Develop Rakazo.** `flakeModules.default` is a [devenv](https://devenv.sh/) environment for an upstream checkout, and the `workspace` template sets one up: `nix flake new --template github:Avunu/rakazo-nix#workspace rakazo-workspace` ([Workspace](docs/development/workspace.md)).
+-   **A server**, `nixosModules.server`: the API, worker, web UI and PostgreSQL as hardened native systemd units, with snapshots before each migration, daily backups, a `rakazo-check` command and an optional Cloudflare tunnel. Bot computers run on Docker or Incus.
+-   **A desktop module**, `nixosModules.desktop`: gives bots read-only access to things on your own machine (a Beeper bridge, meeting transcription) and installs the desktop app and command-line client.
+-   **A development environment**, `flakeModules.default`: a [devenv](https://devenv.sh/) shell for an upstream checkout, set up by the `workspace` template.
 
-The server is built from Rakazo's pnpm lock at one pinned commit. A check fails when upstream's Compose file and this packaging drift apart, and everything the host runs lives in `/nix/store`.
+The server is built from Rakazo's pnpm lock at one pinned commit, and a check fails when upstream's Compose file and this packaging drift apart.
 
 ## Quick start
 
@@ -18,16 +18,16 @@ The server is built from Rakazo's pnpm lock at one pinned commit. A check fails 
 # flake inputs
 rakazo-nix.url = "github:Avunu/rakazo-nix/release";
 
-# a host's configuration; the secrets file is any root-only file outside the store
+# a host's configuration
 imports = [ inputs.rakazo-nix.nixosModules.server ];
 services.rakazo-nix = {
   enable = true;
-  secretsFile = config.age.secrets.rakazo-env.path; # agenix, sops-nix or a file you manage
-  publicUrl = "https://rakazo.example.com"; # the origin browsers use
+  secretsFile = config.age.secrets.rakazo-env.path; # a root-only file outside the store
+  publicUrl = "https://rakazo.example.com";
 };
 ```
 
-The secrets file needs five secrets (`POSTGRES_APP_PASSWORD`, `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `SCREEN_PROXY_SECRET`, `SANDBOX_SUPERVISOR_TOKEN`), and `rakazo-secrets generate` writes them: [Getting started](docs/getting-started.md). Signups are closed. Rebuild, run `rakazo-check`, then make the owner with `sudo rakazo first-account-link` or `sudo rakazo bootstrap-owner <email>`. Units run as `rakazo`, `rakazo-web` and `rakazo-migrate`; PostgreSQL is 18.
+`rakazo-secrets generate` writes the secrets file. Rebuild, run `rakazo-check`, then create the owner with `sudo rakazo first-account-link`. See [Getting started](docs/getting-started.md).
 
 ## Where to read more
 
@@ -41,8 +41,18 @@ The secrets file needs five secrets (`POSTGRES_APP_PASSWORD`, `BETTER_AUTH_SECRE
 | look up an option or output | [Options](docs/reference/options.md), [Flake outputs](docs/reference/outputs.md) |
 | understand what runs | [Architecture](docs/reference/architecture.md) |
 | fix an error | [Troubleshooting](docs/reference/troubleshooting.md) |
-| work on rakazo-nix itself | [Repository layout](docs/reference/layout.md), [STATUS.md](STATUS.md) |
+
+## Development
+
+```sh
+direnv allow              # or: nix develop
+nix fmt                   # format the Nix files
+nix flake check           # the flake checks CI runs
+prek run --all-files      # the hooks CI's lint job runs
+```
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/), as `committed.toml` defines them. See [Repository layout](docs/reference/layout.md) for where things live and what CI runs, and [STATUS.md](STATUS.md) for what is done and what is open.
 
 ## License
 
-[MIT](LICENSE) covers this repository's packaging. `lib/manifest.nix` is derived from upstream Rakazo (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), and the software this repository builds or fetches keeps its own licence. This project is not affiliated with or endorsed by the Rakazo project.
+MIT, Copyright (c) 2026 Avunu LLC. See [LICENSE](LICENSE). The license covers this repository's packaging. `lib/manifest.nix` is derived from upstream Rakazo (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), and the software this repository builds or fetches keeps its own license. This project is not affiliated with or endorsed by the Rakazo project.
