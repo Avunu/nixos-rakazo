@@ -124,6 +124,48 @@ let
       };
     };
   };
+  socketed = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/run/rakazo-web/web.sock";
+    };
+  };
+  socketTunnelled = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/run/rakazo-web/web.sock";
+      cloudflare = {
+        enable = true;
+        tunnel = "example";
+        credentialsFile = "/run/secrets/cloudflared.json";
+        hostname = "rakazo.example.com";
+      };
+    };
+  };
+  socketSpaced = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/run/rakazo-web/my web.sock";
+    };
+  };
+  socketInState = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/var/lib/rakazo/web.sock";
+    };
+  };
+  socketAtRoot = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/run/web.sock";
+    };
+  };
+  socketTooLong = evalHost {
+    services.rakazo-nix = {
+      enable = true;
+      webSocketPath = "/run/rakazo-web/${lib.concatStrings (lib.replicate 100 "x")}.sock";
+    };
+  };
   # A local checkout has no rev; the lock pins the images, so evaluation
   # doesn't need one.
   noRev = evalHost {
@@ -456,6 +498,47 @@ let
       && c.tunnels.example.ingress."rakazo.example.com" == "http://127.0.0.1:5173"
       && tunnelled.services.rakazo-nix.publicUrl == "https://rakazo.example.com"
       && !enabled.services.cloudflared.enable
+    ))
+    (expect "webSocketPath is a systemd socket that the web unit listens on, with no web port" (
+      let
+        sock = socketed.systemd.sockets.rakazo-web;
+      in
+      sock.socketConfig.ListenStream == "/run/rakazo-web/web.sock"
+      && sock.socketConfig.SocketUser == "rakazo-web"
+      && sock.socketConfig.SocketGroup == "rakazo-web"
+      && sock.socketConfig.SocketMode == "0660"
+      && sock.socketConfig.RemoveOnStop
+      && lib.elem "sockets.target" sock.wantedBy
+      && lib.elem "rakazo-web.socket" (unit socketed "web").requires
+      && lib.hasInfix "rakazo-web-serve" (unit socketed "web").serviceConfig.ExecStart
+      && !(envOf socketed "web" ? WEB_SOCKET)
+      && lib.hasInfix "--unix-socket /run/rakazo-web/web.sock" (unit socketed "web")
+      .serviceConfig.ExecStartPost
+      && lib.elem "d /run/rakazo-web :0750 :rakazo-web :rakazo-web -" socketed.systemd.tmpfiles.rules
+      && !(enabled.systemd.sockets ? rakazo-web)
+      && !(lib.hasInfix "rakazo-web-serve" (unit enabled "web").serviceConfig.ExecStart)
+    ))
+    (expect "a web socket must sit in its own directory, not directly in /run" (
+      lib.any (lib.hasInfix "webSocketPath") (failedAssertions socketAtRoot)
+    ))
+    (expect "a web socket path longer than the kernel's 108-byte limit is refused" (
+      lib.any (lib.hasInfix "108 bytes") (failedAssertions socketTooLong)
+    ))
+    (expect "a web socket path that the shell or systemd would split or expand is refused" (
+      lib.any (lib.hasInfix "may contain only letters") (failedAssertions socketSpaced)
+    ))
+    (expect "a web socket inside the state folder is refused" (
+      lib.any (lib.hasInfix "stateDir") (failedAssertions socketInState)
+    ))
+    (expect "the tunnel dials the web socket and its connector joins the web group" (
+      socketTunnelled.services.cloudflared.tunnels.example.ingress."rakazo.example.com"
+      == "unix:/run/rakazo-web/web.sock"
+      &&
+        lib.elem "rakazo-web"
+          socketTunnelled.systemd.services."cloudflared-tunnel-example".serviceConfig.SupplementaryGroups
+      && !(lib.elem "rakazo-web" (
+        tunnelled.systemd.services."cloudflared-tunnel-example".serviceConfig.SupplementaryGroups or [ ]
+      ))
     ))
     (expect "options reach the API and the supervisor" (
       has (envOf configured "supervisor") "RAKAZO_COMPUTER_MEMORY" "none"

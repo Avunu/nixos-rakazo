@@ -40,6 +40,31 @@ let
   # Recent builds' hashed assets, so open tabs keep loading after a deploy.
   webAssetsDir = "${cfg.stateDir}/webassets";
 
+  # With webSocketPath set, systemd creates the web socket (systemd.sockets.rakazo-web) and the
+  # web unit runs rakazo-web-serve, which listens on the socket systemd passes in, so no web port
+  # is bound. The socket's directory belongs to the web user; a tunnel's connector gets in through
+  # the web group (modules/server/cloudflare.nix).
+  webSocket = cfg.webSocketPath;
+  webSocketOn = webSocket != "";
+  webCommand =
+    if webSocketOn then
+      "${nodejs}/bin/node ${../pkgs/rakazo-web-serve.mjs} ${app}/apps/web"
+    else
+      "${nodejs}/bin/node ${app}/apps/web/dist-server/index.js";
+  sockets = nixosLib.unixSocket {
+    user = "rakazo-web";
+    group = "rakazo-web";
+    sockets = [
+      {
+        option = "services.rakazo-nix.webSocketPath";
+        path = webSocket;
+        example = "/run/rakazo-web/web.sock";
+      }
+    ];
+  };
+  webHealthCheck =
+    if webSocket == "" then "${localWebUrl}/" else "--unix-socket ${webSocket} http://127.0.0.1/";
+
   # Non-secret settings, in upstream's variable names. They go to the services that read
   # them (api and worker), never into the secrets file.
   settings = {
@@ -234,6 +259,7 @@ let
       inherit rakazo-secrets;
       inherit (cfg)
         webPort
+        webSocketPath
         apiPort
         secretsFile
         ;
@@ -470,15 +496,32 @@ in
       description = ''
         The origin browsers reach Rakazo at, without a path: sign-in, cookies and
         links are made for it, and the web server accepts its host name. The web
-        server itself still listens on 127.0.0.1, so anything but the default needs
-        a reverse proxy or tunnel in front (see `cloudflare`).
+        server listens only on this host (a 127.0.0.1 port, or the socket in
+        `webSocketPath`), so anything but the default needs a reverse proxy or
+        tunnel in front (see `cloudflare`).
       '';
     };
 
     webPort = mkOption {
       type = types.port;
       default = 5173;
-      description = "Port of the web UI. It is always bound to 127.0.0.1 only.";
+      description = ''
+        Port of the web UI, bound to 127.0.0.1 only. With `webSocketPath` set, nothing listens on it, but it still sets the default `publicUrl`.
+      '';
+    };
+
+    webSocketPath = mkOption {
+      type = types.str;
+      default = "";
+      example = "/run/rakazo-web/web.sock";
+      description = ''
+        Serve the web UI on this unix socket instead of a TCP port. systemd creates the
+        socket (`rakazo-web.socket`), owned by the web user and its group, mode 0660, and
+        the web unit listens on it, so nothing binds a web port. `cloudflare` connects to
+        the socket. The socket must be in its own directory, not directly in /run, and
+        shorter than 108 bytes (the kernel's limit). The API stays on 127.0.0.1, where the
+        web server reaches it.
+      '';
     };
 
     apiPort = mkOption {
@@ -803,6 +846,25 @@ in
       ];
     };
 
+    # The web UI's socket, held by systemd so connections that arrive while the web unit restarts wait
+    # in it instead of failing: systemd creates it, sets who may use it, and removes it when the
+    # socket stops. A request already in progress when the web unit stops is still cut.
+    systemd.sockets.rakazo-web = lib.mkIf webSocketOn {
+      description = "Rakazo's web UI socket";
+      wantedBy = [ "sockets.target" ];
+      # Creating the socket's parent directory as root would leave it root-owned, so the tmpfiles rule
+      # that makes it rakazo-web's must run first.
+      after = [ "systemd-tmpfiles-setup.service" ];
+      partOf = [ "rakazo.target" ];
+      socketConfig = {
+        ListenStream = webSocket;
+        SocketUser = "rakazo-web";
+        SocketGroup = "rakazo-web";
+        SocketMode = "0660";
+        RemoveOnStop = true;
+      };
+    };
+
     systemd.services = {
       # Checks the secrets file before anything reads it, on every start of the stack.
       rakazo-secrets-valid = {
@@ -930,8 +992,8 @@ in
       rakazo-web = {
         description = "Rakazo web UI";
         partOf = [ "rakazo.target" ];
-        requires = [ "rakazo-api.service" ];
-        after = [ "rakazo-api.service" ];
+        requires = [ "rakazo-api.service" ] ++ lib.optional webSocketOn "rakazo-web.socket";
+        after = [ "rakazo-api.service" ] ++ lib.optional webSocketOn "rakazo-web.socket";
         environment = webEnvironment;
         serviceConfig = {
           User = "rakazo-web";
@@ -940,13 +1002,13 @@ in
           # The asset archive is written inside the (read-only) package; bind the
           # state folder over the directory the package ships for it.
           BindPaths = [ "${webAssetsDir}:${app}/apps/web/asset-archive" ];
-          ExecStartPost = "${waitHttp}/bin/rakazo-wait-http ${localWebUrl}/";
+          ExecStartPost = "${waitHttp}/bin/rakazo-wait-http ${webHealthCheck}";
           Restart = "on-failure";
           RestartSec = 5;
           TimeoutStartSec = "${toString (cfg.startTimeout + 30)}s";
         }
         // hardenNode [ webAssetsDir ]
-        // secretsFor "web" (fileNamesOf "web") "${nodejs}/bin/node ${app}/apps/web/dist-server/index.js";
+        // secretsFor "web" (fileNamesOf "web") webCommand;
       };
 
       rakazo-tcp-mitigation = lib.mkIf cfg.hostTcpMitigation {
@@ -1027,7 +1089,10 @@ in
       "Z ${webAssetsDir} - rakazo-web rakazo-web -"
       "d ${snapshotDir} 0700 rakazo-migrate rakazo-migrate -"
     ]
-    ++ lib.optional cfg.backup.enable "d ${cfg.backup.dir} 0755 root root -";
+    ++ lib.optional cfg.backup.enable "d ${cfg.backup.dir} 0755 root root -"
+    # The ':' prefix leaves the mode and owner of an existing directory alone: a socket placed in a
+    # directory another service made must not re-own it, and a new directory gets these settings.
+    ++ lib.optional webSocketOn "d ${builtins.dirOf webSocket} :0750 :rakazo-web :rakazo-web -";
 
     systemd.timers.rakazo-backup = lib.mkIf cfg.backup.enable {
       wantedBy = [ "timers.target" ];
@@ -1077,6 +1142,21 @@ in
           paths outside the Nix store (which every user can read).
         '';
       }
-    ];
+      {
+        assertion = !webSocketOn || builtins.stringLength webSocket < 108;
+        message = "services.rakazo-nix.webSocketPath is too long: a unix socket path must be shorter than 108 bytes.";
+      }
+      {
+        # systemd reads the path as a word of the health check's command line, so nothing that
+        # would split or expand it (spaces, quotes, `%`, `$`) is allowed.
+        assertion = !webSocketOn || builtins.match "/[A-Za-z0-9._/+-]+" webSocket != null;
+        message = "services.rakazo-nix.webSocketPath may contain only letters, digits and . _ / + -.";
+      }
+      {
+        assertion = !webSocketOn || !(lib.hasPrefix "${cfg.stateDir}/" webSocket);
+        message = "services.rakazo-nix.webSocketPath must not be inside services.rakazo-nix.stateDir, whose folders have rules of their own.";
+      }
+    ]
+    ++ sockets.assertions;
   };
 }
