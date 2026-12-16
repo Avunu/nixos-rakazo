@@ -34,7 +34,7 @@ module sets up, what the host must provide, and what it does not protect against
 | Network ACL | `rakazo-computers` on every computer's NIC: egress to private, link-local, multicast, cloud-metadata and tailnet ranges is rejected (v4 and v6); ingress only on the screen port from the bridge's own address |
 | Certificate | made on first start in `/var/lib/rakazo-incus`, trusted by Incus as restricted to the project; it cannot touch other projects, networks, ACLs or the project's own restrictions |
 | API and worker | `INCUS_SANDBOX_*` in `settings`; certificate, key and the server's certificate in `units.{api,worker}.credentials`; `rakazo-incus-setup.service` runs before both |
-| Firewall | UDP 53 and 67 and TCP 53 open on the bridge only: without DHCP a computer gets no address |
+| Firewall | UDP 53 and 67 and TCP 53 open on the bridge only: without DHCP a computer gets no address. Incus runs the DHCP client for the computer from the host, so the image's user (uid 1000, `no-new-privs`) does not need network privileges |
 | Home mount | `INCUS_SANDBOX_HOME_MOUNT=true`, the `rakazo` user is uid 1000, root's subuid and subgid ranges gain `1000:1`, and the project allows a disk device only for `<stateDir>/appdata/homes` |
 
 `computer.memory`, `computer.cpus` and `computer.pidsLimit` become the Incus limits.

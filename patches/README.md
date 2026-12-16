@@ -21,5 +21,6 @@ name order, so number them: `0001-short-name.patch`.
 | --- | --- | --- |
 | `0001-mcp-private-hosts.patch` | `MCP_PRIVATE_HOSTS` (comma-separated hostnames) | `services.rakazo.server.connectors.privateHosts` (`modules/server/connectors.nix`) |
 | `0002-incus-home-mount.patch` | `INCUS_SANDBOX_HOME_MOUNT` (`true`) | `modules/incus.nix`, in `settings` (API and worker) |
+| `0003-incus-exec-end-frame.patch` | none | Backport of upstream #8725 (in v0.29.0): Incus computers start again on Incus newer than 7.0.2. Delete when the pin reaches v0.29.0 |
 
 See `docs/production/connectors.md`.
