@@ -2,17 +2,20 @@
   config,
   lib,
   pkgs,
-  rakazoNix,
+  nixosRakazo,
   ...
 }:
 let
   server = import ../lib/server.nix { inherit config lib pkgs; };
   inherit (server)
     cfg
+    absolutePath
     computerRef
     imageLock
     manifest
     nodejs
+    settingsEnv
+    startTimeout
     supervisorUrl
     dataDir
     fileNamesOf
@@ -25,7 +28,7 @@ let
   # (pkgs/server/default.nix). The flake sets it.
   app = cfg.package;
 
-  nixosLib = rakazoNix.inputs.devops-nix.lib.nixos;
+  nixosLib = nixosRakazo.inputs.devops-nix.lib.nixos;
   postgresql = config.services.postgresql.package;
   pgPort = toString config.services.postgresql.settings.port;
 
@@ -36,7 +39,7 @@ let
   publicHost = if publicUrlMatch == null then "localhost" else lib.elemAt publicUrlMatch 1;
   publicIsLoopback =
     publicHost == "localhost" || publicHost == "[::1]" || lib.hasPrefix "127." publicHost;
-  apiUrl = "http://127.0.0.1:${toString cfg.apiPort}";
+  apiUrl = "http://127.0.0.1:${toString cfg.settings.API_PORT}";
   # Recent builds' hashed assets, so open tabs keep loading after a deploy.
   webAssetsDir = "${cfg.stateDir}/webassets";
 
@@ -56,7 +59,7 @@ let
     group = "rakazo-web";
     sockets = [
       {
-        option = "services.rakazo-nix.webSocketPath";
+        option = "services.rakazo.server.webSocketPath";
         path = webSocket;
         example = "/run/rakazo-web/web.sock";
       }
@@ -65,19 +68,9 @@ let
   webHealthCheck =
     if webSocket == "" then "${localWebUrl}/" else "--unix-socket ${webSocket} http://127.0.0.1/";
 
-  # Non-secret settings, in upstream's variable names. They go to the services that read
+  # The settings as the environment variables upstream reads. They go to the services that read
   # them (api and worker), never into the secrets file.
-  settings = {
-    SIGNUPS_ENABLED = lib.boolToString cfg.signups.enable;
-    SIGNUP_ALLOWLIST = lib.concatStringsSep "," cfg.signups.allowlist;
-  }
-  // lib.optionalAttrs (cfg.localModels != null) {
-    RAKAZO_LOCAL_MODELS = lib.concatStringsSep "," cfg.localModels.models;
-    RAKAZO_LOCAL_MODELS_URL = cfg.localModels.url;
-    RAKAZO_LOCAL_CONTEXT_WINDOW = toString cfg.localModels.contextWindow;
-    RAKAZO_LOCAL_MAX_TOKENS = toString cfg.localModels.maxTokens;
-    RAKAZO_LOCAL_VISION_MODELS = lib.concatStringsSep "," cfg.localModels.visionModels;
-  };
+  renderedSettings = settingsEnv cfg.settings;
 
   # Compose values that name containers or the Docker host. Natively the app's own defaults are
   # right (the local port for ingress, no loopback rewrite, no email-copy folder: the image never
@@ -93,8 +86,8 @@ let
     lib.filterAttrs (n: v: v != null && !(builtins.elem n composeOnly)) manifest.${service}.environment;
 
   # Each service's environment: upstream's literal values, this host's paths and addresses,
-  # then the settings. extraSettings reach api and worker in full, and web and the
-  # supervisor only for names they already read.
+  # then the settings. The settings reach api and worker in full, and web only for names it
+  # already reads.
   shared = {
     RAKAZO_ENV_FILE = "none";
     DATA_DIR = dataDir;
@@ -107,14 +100,11 @@ let
     // shared
     // {
       API_HOST = "127.0.0.1";
-      API_PORT = toString cfg.apiPort;
       BETTER_AUTH_URL = cfg.publicUrl;
       WEB_ORIGIN = cfg.publicUrl;
     }
     // lib.optionalAttrs cfg.signups.firstAccountSetup { RAKAZO_FIRST_ACCOUNT_SETUP = "true"; }
-    // settings
-    // cfg.units.api.environment
-    // cfg.extraSettings;
+    // renderedSettings;
   workerEnvironment =
     literalsOf "worker"
     // shared
@@ -122,9 +112,7 @@ let
     // {
       RUN_DRAIN_ENABLED = "true";
     }
-    // settings
-    // cfg.units.worker.environment
-    // cfg.extraSettings;
+    // renderedSettings;
   webEnvironment =
     literalsOf "web"
     // {
@@ -135,8 +123,7 @@ let
     }
     # The web server refuses requests for hosts it was not told about.
     // lib.optionalAttrs (!publicIsLoopback) { RAKAZO_HOST = publicHost; }
-    // cfg.units.web.environment
-    // lib.intersectAttrs manifest.web.environment cfg.extraSettings;
+    // lib.intersectAttrs manifest.web.environment renderedSettings;
   # systemd sandboxing, shared with the sibling products (devops-nix
   # docs/conventions.md, Unit hardening). Every value is a mkDefault.
   harden = nixosLib.hardening;
@@ -214,6 +201,10 @@ let
     '';
   };
 
+  # TimeoutStartSec for rakazo-migrate.service. Killing a migration part-way also kills the
+  # rollback, so by default nothing does.
+  migrateTimeout = "infinity";
+
   # What the api and worker wait for. Without the migration, the secrets check (which
   # the migration otherwise pulls in) is still run before they start.
   startRequires =
@@ -222,10 +213,10 @@ let
   # The worker writes a heartbeat to its private /tmp; upstream's own check reads it.
   workerHealthCheck = "${nodejs}/bin/node ${app}/apps/worker/dist/health-check.js";
   waitWorker = pkgs.writeShellScript "rakazo-wait-worker" ''
-    deadline=$((SECONDS + ${toString cfg.startTimeout}))
+    deadline=$((SECONDS + ${toString startTimeout}))
     until ${workerHealthCheck}; do
       if [ "$SECONDS" -ge "$deadline" ]; then
-        echo "rakazo: the worker was not healthy within ${toString cfg.startTimeout}s" >&2
+        echo "rakazo: the worker was not healthy within ${toString startTimeout}s" >&2
         exit 1
       fi
       ${pkgs.coreutils}/bin/sleep 2
@@ -260,14 +251,14 @@ let
       inherit (cfg)
         webPort
         webSocketPath
-        apiPort
         secretsFile
         ;
+      apiPort = cfg.settings.API_PORT;
       inherit computerRef;
       computerProvider = cfg.computers.provider;
       backupDir = if cfg.backup.enable then cfg.backup.dir else "";
     }
-    // cfg.hostCheck.args
+    // config.services.rakazo.internal.hostCheck.args
   );
 
   # The account tools run upstream's CLIs the way the api runs: same user, settings,
@@ -371,6 +362,9 @@ let
     '';
   };
 
+  # Backups older than this many days are deleted.
+  backupKeepDays = 7;
+
   # The database dump comes from services.postgresqlBackup (which this unit starts);
   # this adds the app data and keeps both, per run, in one folder.
   pgBackup = config.services.postgresqlBackup;
@@ -427,17 +421,13 @@ let
       trap - EXIT
 
       # -mtime +N matches N+1 or more whole days.
-      find "$dir" -mindepth 1 -maxdepth 1 -type d -name '2*' -mtime "+$((${toString cfg.backup.keepDays} - 1))" \
+      find "$dir" -mindepth 1 -maxdepth 1 -type d -name '2*' -mtime "+$((${toString backupKeepDays} - 1))" \
         -exec rm -rf -- {} +
       echo "rakazo-backup: wrote $dir/$stamp"
     '';
   };
 
   rakazo-update = pkgs.callPackage ../pkgs/rakazo-update.nix { };
-
-  absolutePath = types.addCheck types.str (lib.hasPrefix "/") // {
-    description = "absolute path (as a string, so the file is not copied into the Nix store)";
-  };
 
   # CVE-2026-98432: an IPv4 header longer than 5 words carries options.
   tcpMitigation = pkgs.writeText "rakazo-tcp-options.nft" ''
@@ -459,11 +449,12 @@ in
   ]
   ++ lib.attrValues (import ../lib/entries.nix lib ./server);
 
-  options.services.rakazo-nix = {
+  options.services.rakazo.server = {
     enable = lib.mkEnableOption "Rakazo, run as native services on this host";
 
     upstream = mkOption {
       type = types.attrs;
+      internal = true;
       description = ''
         Upstream Rakazo source at the pinned commit: a flake input with
         `outPath` and `rev`. The flake sets it from its `rakazo` input.
@@ -491,7 +482,7 @@ in
     publicUrl = mkOption {
       type = types.str;
       default = "http://127.0.0.1:${toString cfg.webPort}";
-      defaultText = lib.literalExpression ''"http://127.0.0.1:''${toString config.services.rakazo-nix.webPort}"'';
+      defaultText = lib.literalExpression ''"http://127.0.0.1:''${toString config.services.rakazo.server.webPort}"'';
       example = "https://rakazo.example.com";
       description = ''
         The origin browsers reach Rakazo at, without a path: sign-in, cookies and
@@ -524,21 +515,6 @@ in
       '';
     };
 
-    apiPort = mkOption {
-      type = types.port;
-      default = 3100;
-      description = "Port of the API (used by `rakazo-check`). Always bound to 127.0.0.1 only.";
-    };
-
-    startTimeout = mkOption {
-      type = types.ints.positive;
-      default = 300;
-      description = ''
-        Seconds a service waits for its health URL to answer before systemd
-        marks it failed.
-      '';
-    };
-
     computers.provider = mkOption {
       type = types.enum [
         "docker"
@@ -559,19 +535,8 @@ in
         [
           "api"
           "worker"
-          "web"
-          "supervisor"
-          "migrate"
         ]
         (unit: {
-          environment = mkOption {
-            type = types.attrsOf types.str;
-            default = { };
-            description = ''
-              Non-secret variables for rakazo-${unit}, over the module's own values.
-              `extraSettings` still wins.
-            '';
-          };
           credentials = mkOption {
             type = types.attrsOf absolutePath;
             default = { };
@@ -630,16 +595,6 @@ in
               default = 32768;
               description = "Context window of the models, in tokens.";
             };
-            maxTokens = mkOption {
-              type = types.ints.positive;
-              default = 4096;
-              description = "Maximum tokens per reply.";
-            };
-            visionModels = mkOption {
-              type = types.listOf types.str;
-              default = [ ];
-              description = "Model ids from `models` that accept images (needed for screenshot tools).";
-            };
           };
         }
       );
@@ -662,8 +617,7 @@ in
         default =
           !cfg.signups.enable
           && (publicScheme == "https" || publicIsLoopback)
-          && (cfg.extraSettings.AUTH_PASSWORD_ENABLED or "true") != "false"
-          && (cfg.extraSettings.SIGNUPS_ENABLED or "false") != "true";
+          && cfg.settings.AUTH_PASSWORD_ENABLED != false;
         defaultText = lib.literalMD "true with signups off, password sign-in on, and an https or loopback `publicUrl`";
         description = ''
           Let `rakazo first-account-link` print a one-time link (15 minutes) that
@@ -686,18 +640,64 @@ in
       };
     };
 
-    extraSettings = mkOption {
-      type = types.attrsOf types.str;
+    # Upstream's non-secret variables, by upstream's names. The typed keys are declared here;
+    # the module assigns the keys it derives from other options, so a conflicting value for one
+    # of those is an evaluation error.
+    settings = mkOption {
+      type = types.submodule {
+        freeformType = types.attrsOf (
+          types.oneOf [
+            types.bool
+            types.int
+            types.str
+            (types.listOf types.str)
+          ]
+        );
+        options = {
+          API_PORT = mkOption {
+            type = types.port;
+            default = 3100;
+            description = "Port of the API (used by `rakazo-check`). Always bound to 127.0.0.1 only.";
+          };
+          AUTH_PASSWORD_ENABLED = mkOption {
+            type = types.nullOr types.bool;
+            default = null;
+            description = ''
+              Whether users may sign in with a password. Unset leaves upstream's
+              default in place, which `signups.firstAccountSetup` takes to be on.
+            '';
+          };
+          RAKAZO_LOCAL_MAX_TOKENS = mkOption {
+            type = types.nullOr types.ints.positive;
+            default = null;
+            description = ''
+              Maximum tokens per reply from the `localModels`. When `localModels`
+              is set and this is unset, the module uses 4096.
+            '';
+          };
+          RAKAZO_LOCAL_VISION_MODELS = mkOption {
+            type = types.nullOr (types.listOf types.str);
+            default = null;
+            example = [ "qwen2.5-vl" ];
+            description = ''
+              Model ids from `localModels.models` that accept images (needed for
+              screenshot tools).
+            '';
+          };
+        };
+      };
       default = { };
       example = {
         SANDBOX_IDLE_MS = "300000";
       };
       description = ''
-        More non-secret upstream variables, passed to the api and worker
-        services in full. A variable a service already sets is overridden there
-        too, so `RAKAZO_HOST` reaches web's host allowlist and `BETTER_AUTH_URL`
-        replaces api's local default. They are written to the Nix store, so
-        never put a key or password here.
+        More non-secret upstream variables, by upstream's names. The api and
+        worker services get all of them, and web gets the ones it already reads.
+        Each value becomes an environment variable: `true` and `false` as they
+        are, a list joined with commas, and `null` is left out. A variable a
+        service already sets is overridden there too, so `RAKAZO_HOST` reaches
+        web's host allowlist and `BETTER_AUTH_URL` replaces api's local default.
+        They are written to the Nix store, so never put a key or password here.
       '';
     };
 
@@ -720,23 +720,11 @@ in
       default = { };
       description = "Migrating the database when a new build is deployed.";
       type = types.submodule {
-        options =
-          nixosLib.migrate.options {
-            what = "the migrations (rakazo-migrate.service, before the api and worker start, which do not if it fails)";
-            dumpTool = "pg_dump, custom format";
-            where = "in `<stateDir>/premigrate`";
-          }
-          // {
-            timeout = mkOption {
-              type = types.str;
-              default = "infinity";
-              example = "1h";
-              description = ''
-                TimeoutStartSec for rakazo-migrate.service. Killing a migration part-way
-                also kills the rollback, so by default nothing does.
-              '';
-            };
-          };
+        options = nixosLib.migrate.options {
+          what = "the migrations (rakazo-migrate.service, before the api and worker start, which do not if it fails)";
+          dumpTool = "pg_dump, custom format";
+          where = "in `<stateDir>/premigrate`";
+        };
       };
     };
 
@@ -754,16 +742,24 @@ in
         default = "/var/backups/rakazo";
         description = "Where backups go, one timestamped root-only folder per run.";
       };
-      keepDays = mkOption {
-        type = types.ints.positive;
-        default = 7;
-        description = "Backups older than this many days are deleted.";
-      };
     };
 
   };
 
   config = lib.mkIf cfg.enable {
+    # The module's own settings. A conflicting value for one of these, set elsewhere, is an
+    # evaluation error. The local model's token limit is a default that a host may change.
+    services.rakazo.server.settings = {
+      SIGNUPS_ENABLED = cfg.signups.enable;
+      SIGNUP_ALLOWLIST = cfg.signups.allowlist;
+    }
+    // lib.optionalAttrs (cfg.localModels != null) {
+      RAKAZO_LOCAL_MODELS = cfg.localModels.models;
+      RAKAZO_LOCAL_MODELS_URL = cfg.localModels.url;
+      RAKAZO_LOCAL_CONTEXT_WINDOW = cfg.localModels.contextWindow;
+      RAKAZO_LOCAL_MAX_TOKENS = lib.mkDefault 4096;
+    };
+
     # api, worker and supervisor run as `rakazo`, which owns the app data. The web
     # server and the migration, which have no use for it, get users of their own.
     users.users.rakazo-web = {
@@ -898,15 +894,14 @@ in
           RAKAZO_DB_PACKAGE_DIR = "${app}/packages/db";
           PRISMA_SCHEMA_ENGINE_BINARY = "${pkgs.prisma-engines}/bin/schema-engine";
           DATABASE_MIGRATION_URL = migrationUrl;
-        }
-        // cfg.units.migrate.environment;
+        };
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
           User = "rakazo-migrate";
           Group = "rakazo-migrate";
           WorkingDirectory = "${app}/apps/api";
-          TimeoutStartSec = cfg.migrate.timeout;
+          TimeoutStartSec = migrateTimeout;
         }
         // hardenNode [ snapshotDir ]
         // secretsFor "migrate" [ "DATABASE_URL" ] (
@@ -929,7 +924,7 @@ in
           ExecStartPost = "${waitHttp}/bin/rakazo-wait-http ${apiUrl}/health";
           Restart = "on-failure";
           RestartSec = 5;
-          TimeoutStartSec = "${toString (cfg.startTimeout + 30)}s";
+          TimeoutStartSec = "${toString (startTimeout + 30)}s";
           # Stop on SIGUSR2 so a run in progress can drain (upstream's stop signal).
           KillSignal = "SIGUSR2";
           TimeoutStopSec = "600s";
@@ -953,7 +948,7 @@ in
           ExecStartPost = "${waitWorker}";
           Restart = "on-failure";
           RestartSec = 5;
-          TimeoutStartSec = "${toString (cfg.startTimeout + 30)}s";
+          TimeoutStartSec = "${toString (startTimeout + 30)}s";
           # The worker drains on SIGTERM, systemd's default. (It does not handle
           # the api's SIGUSR2, which would kill it where it stands.)
           TimeoutStopSec = "600s";
@@ -1005,7 +1000,7 @@ in
           ExecStartPost = "${waitHttp}/bin/rakazo-wait-http ${webHealthCheck}";
           Restart = "on-failure";
           RestartSec = 5;
-          TimeoutStartSec = "${toString (cfg.startTimeout + 30)}s";
+          TimeoutStartSec = "${toString (startTimeout + 30)}s";
         }
         // hardenNode [ webAssetsDir ]
         // secretsFor "web" (fileNamesOf "web") webCommand;
@@ -1109,24 +1104,24 @@ in
       {
         assertion = !(cfg.upstream ? rev) || cfg.upstream.rev == imageLock.rev;
         message = ''
-          services.rakazo-nix: the image lock is at commit ${imageLock.rev} but
-          services.rakazo-nix.upstream is at ${cfg.upstream.rev or "(no rev)"}. The
+          services.rakazo.server: the image lock is at commit ${imageLock.rev} but
+          services.rakazo.server.upstream is at ${cfg.upstream.rev or "(no rev)"}. The
           bot computer image and the server must come from the same commit:
           run rakazo-update in this repo to move both together, or point
-          services.rakazo-nix.upstream at the commit image-lock.json records.
+          services.rakazo.server.upstream at the commit image-lock.json records.
         '';
       }
       {
         assertion = publicUrlMatch != null;
         message = ''
-          services.rakazo-nix.publicUrl must be an origin such as
+          services.rakazo.server.publicUrl must be an origin such as
           "https://rakazo.example.com": a scheme, a host and an optional port,
           with no path or trailing slash.
         '';
       }
       {
         assertion = !(lib.hasPrefix builtins.storeDir cfg.secretsFile);
-        message = "services.rakazo-nix.secretsFile is in the Nix store, which every user can read.";
+        message = "services.rakazo.server.secretsFile is in the Nix store, which every user can read.";
       }
       {
         assertion = lib.all (
@@ -1138,23 +1133,34 @@ in
           ) (lib.attrNames cfg.units.${unit}.credentials)
         ) (lib.attrNames cfg.units);
         message = ''
-          services.rakazo-nix.units.*.credentials takes environment variable names, and
+          services.rakazo.server.units.*.credentials takes environment variable names, and
           paths outside the Nix store (which every user can read).
         '';
       }
       {
         assertion = !webSocketOn || builtins.stringLength webSocket < 108;
-        message = "services.rakazo-nix.webSocketPath is too long: a unix socket path must be shorter than 108 bytes.";
+        message = "services.rakazo.server.webSocketPath is too long: a unix socket path must be shorter than 108 bytes.";
       }
       {
         # systemd reads the path as a word of the health check's command line, so nothing that
         # would split or expand it (spaces, quotes, `%`, `$`) is allowed.
         assertion = !webSocketOn || builtins.match "/[A-Za-z0-9._/+-]+" webSocket != null;
-        message = "services.rakazo-nix.webSocketPath may contain only letters, digits and . _ / + -.";
+        message = "services.rakazo.server.webSocketPath may contain only letters, digits and . _ / + -.";
       }
       {
         assertion = !webSocketOn || !(lib.hasPrefix "${cfg.stateDir}/" webSocket);
-        message = "services.rakazo-nix.webSocketPath must not be inside services.rakazo-nix.stateDir, whose folders have rules of their own.";
+        message = "services.rakazo.server.webSocketPath must not be inside services.rakazo.server.stateDir, whose folders have rules of their own.";
+      }
+      {
+        # The vision models are picked from the models the server offers.
+        assertion =
+          cfg.localModels == null
+          || cfg.settings.RAKAZO_LOCAL_VISION_MODELS == null
+          || lib.all (m: lib.elem m cfg.localModels.models) cfg.settings.RAKAZO_LOCAL_VISION_MODELS;
+        message = ''
+          services.rakazo.server.settings.RAKAZO_LOCAL_VISION_MODELS names a model that is not in
+          services.rakazo.server.localModels.models: every vision model must be one the server offers.
+        '';
       }
     ]
     ++ sockets.assertions;

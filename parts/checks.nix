@@ -2,7 +2,7 @@
 # (its docs/conventions.md), and the workflows' own linters.
 #
 # Not here: `lib.checks.conventions`' env-vars and the option and flag checks. They hold a
-# framework to its devguard and restore interface, which rakazo-nix does not have, so the
+# framework to its devguard and restore interface, which nixos-rakazo does not have, so the
 # conventions that do apply are registered one by one.
 { inputs, self, ... }:
 {

@@ -20,7 +20,7 @@ let
       inherit system;
       modules = [
         rakazoModule
-        nixosModules.desktop
+        nixosModules.client
         {
           boot.loader.grub.device = "nodev";
           fileSystems."/" = {
@@ -40,14 +40,14 @@ let
       ];
     }).config;
   # What agenix gives a real host.
-  evalHost = evalHostWith { services.rakazo-nix.secretsFile = secretsFile; };
+  evalHost = evalHostWith { services.rakazo.server.secretsFile = secretsFile; };
 
   evaluates = config: builtins.unsafeDiscardStringContext config.system.build.toplevel.drvPath;
 
   failedAssertions = config: map (a: a.message) (lib.filter (a: !a.assertion) config.assertions);
 
   enabled = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       dockerUsers = [ "alice" ];
     };
@@ -55,66 +55,66 @@ let
   };
   disabled = evalHost { };
   podmanSocketBack = evalHost {
-    services.rakazo-nix.enable = true;
+    services.rakazo.server.enable = true;
     virtualisation.podman.dockerSocket.enable = lib.mkOverride 10 true;
   };
 
   configured = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
-      computer.memory = "none";
+      computer.memory = null;
       localModels = {
         models = [
           "qwen3:4b"
           "qwen3-vl"
         ];
         url = "http://192.168.1.10:11434/v1";
-        visionModels = [ "qwen3-vl" ];
       };
       signups = {
         enable = false;
         allowlist = [ "@example.com" ];
       };
       backup.enable = false;
-      extraSettings = {
+      settings = {
         RAKAZO_HOST = "host.tailnet.ts.net";
         BETTER_AUTH_URL = "https://host.tailnet.ts.net";
         SANDBOX_IDLE_MS = "300000";
+        RAKAZO_LOCAL_VISION_MODELS = [ "qwen3-vl" ];
       };
     };
   };
   altPort = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
-      apiPort = 4321;
+      settings.API_PORT = 4321;
     };
   };
   openSignups = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       signups.enable = true;
     };
   };
   noMigrate = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       migrate.enable = false;
     };
   };
   published = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       publicUrl = "https://rakazo.example.com";
     };
   };
   pathUrl = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       publicUrl = "https://rakazo.example.com/app";
     };
   };
   tunnelled = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       cloudflare = {
         enable = true;
@@ -125,13 +125,13 @@ let
     };
   };
   socketed = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/run/rakazo-web/web.sock";
     };
   };
   socketTunnelled = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/run/rakazo-web/web.sock";
       cloudflare = {
@@ -143,25 +143,25 @@ let
     };
   };
   socketSpaced = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/run/rakazo-web/my web.sock";
     };
   };
   socketInState = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/var/lib/rakazo/web.sock";
     };
   };
   socketAtRoot = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/run/web.sock";
     };
   };
   socketTooLong = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       webSocketPath = "/run/rakazo-web/${lib.concatStrings (lib.replicate 100 "x")}.sock";
     };
@@ -169,44 +169,40 @@ let
   # A local checkout has no rev; the lock pins the images, so evaluation
   # doesn't need one.
   noRev = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
-      upstream = lib.mkForce { outPath = enabled.services.rakazo-nix.upstream.outPath; };
+      upstream = lib.mkForce { outPath = enabled.services.rakazo.server.upstream.outPath; };
     };
   };
   notIsolated = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       computer.network.isolate = false;
     };
   };
   badPool = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       computer.network.pool = "172.30.0.0/25";
     };
   };
   # Secrets come only from secretsFile; there is no generated fallback.
-  noSecretsFile = evalHostWith { } { services.rakazo-nix.enable = true; };
+  noSecretsFile = evalHostWith { } { services.rakazo.server.enable = true; };
   # The bridges make no key of their own either.
   bridgeWithoutKey = evalHost {
-    services.rakazo-nix = {
-      enable = true;
-      connectors.beeper.enable = true;
-    };
+    services.rakazo.server.enable = true;
+    services.rakazo.client.connectors.beeper.enable = true;
   };
   bridgesWithKeys = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server.enable = true;
+    services.rakazo.client.connectors.beeper = {
       enable = true;
-      connectors.beeper = {
-        enable = true;
-        keyFile = "/run/agenix/beeper-bridge-key";
-      };
+      keyFile = "/run/agenix/beeper-bridge-key";
     };
   };
 
   noComputers = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       computers.provider = "none";
     };
@@ -214,35 +210,32 @@ let
   # What another module adds to the api and worker. The names are made up, so that no real
   # module's definitions collide with these.
   contributed = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       computers.provider = "none";
-      units.api = {
-        environment.EXAMPLE_URL = "https://127.0.0.1:8443";
-        credentials.EXAMPLE_KEY = "/var/lib/example/client.key";
-      };
-      units.worker.environment.EXAMPLE_URL = "https://127.0.0.1:8443";
+      settings.EXAMPLE_URL = "https://127.0.0.1:8443";
+      units.api.credentials.EXAMPLE_KEY = "/var/lib/example/client.key";
     };
   };
   incus = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       computers.provider = "incus";
     };
   };
   # The connector's token lives in the server's state folder when both are on one host.
   movedState = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       stateDir = "/srv/rakazo";
-      connectors.beeper = {
-        enable = true;
-        keyFile = "/run/agenix/beeper-bridge-key";
-      };
+    };
+    services.rakazo.client.connectors.beeper = {
+      enable = true;
+      keyFile = "/run/agenix/beeper-bridge-key";
     };
   };
   storeCredential = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       units.api.credentials.SOME_KEY = "${builtins.storeDir}/key";
     };
@@ -253,7 +246,7 @@ let
     (nixpkgs.lib.nixosSystem {
       inherit system;
       modules = [
-        nixosModules.desktop
+        nixosModules.client
         {
           boot.loader.grub.device = "nodev";
           fileSystems."/" = {
@@ -262,7 +255,7 @@ let
           };
           system.stateVersion = "26.11";
           users.users.alice.isNormalUser = true;
-          services.rakazo-nix = {
+          services.rakazo.client = {
             connectors.beeper = {
               enable = true;
               keyFile = "/run/agenix/beeper-bridge-key";
@@ -280,17 +273,17 @@ let
   # the lock still records the old commit.
   otherCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   revMismatch = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       upstream = lib.mkForce {
-        outPath = enabled.services.rakazo-nix.upstream.outPath;
+        outPath = enabled.services.rakazo.server.upstream.outPath;
         rev = otherCommit;
       };
     };
   };
   # The images are packages: any image tarball can replace the computer image.
   swapped = evalHost {
-    services.rakazo-nix = {
+    services.rakazo.server = {
       enable = true;
       images.computer =
         nixpkgs.legacyPackages.${system}.runCommand "fake-computer-image" { }
@@ -457,9 +450,9 @@ let
     ))
     (expect "the migration runs behind the snapshot flow, which can be turned off" (
       lib.hasInfix "/bin/rakazo-migrate" (unit enabled "migrate").serviceConfig.ExecStart
-      && enabled.services.rakazo-nix.migrate.snapshot
-      && enabled.services.rakazo-nix.migrate.rollbackOnFailure
-      && enabled.services.rakazo-nix.migrate.snapshotRetention == 3
+      && enabled.services.rakazo.server.migrate.snapshot
+      && enabled.services.rakazo.server.migrate.rollbackOnFailure
+      && enabled.services.rakazo.server.migrate.snapshotRetention == 3
       && !(lib.elem "rakazo-migrate.service" (unit noMigrate "api").requires)
       && evaluates noMigrate != ""
     ))
@@ -496,7 +489,7 @@ let
       && c.tunnels.example.credentialsFile == "/run/secrets/cloudflared.json"
       && c.tunnels.example.default == "http_status:404"
       && c.tunnels.example.ingress."rakazo.example.com" == "http://127.0.0.1:5173"
-      && tunnelled.services.rakazo-nix.publicUrl == "https://rakazo.example.com"
+      && tunnelled.services.rakazo.server.publicUrl == "https://rakazo.example.com"
       && !enabled.services.cloudflared.enable
     ))
     (expect "webSocketPath is a systemd socket that the web unit listens on, with no web port" (
@@ -555,7 +548,7 @@ let
       && !(envOf enabled "api" ? RAKAZO_LOCAL_MODELS)
       && !(envOf enabled "web" ? SIGNUPS_ENABLED)
     ))
-    (expect "extraSettings override the manifest's own variables" (
+    (expect "settings override the manifest's own variables" (
       has (envOf configured "web") "RAKAZO_HOST" "host.tailnet.ts.net"
       && has (envOf configured "api") "BETTER_AUTH_URL" "https://host.tailnet.ts.net"
       && has (envOf configured "api") "SANDBOX_IDLE_MS" "300000"
@@ -605,7 +598,7 @@ let
       && lib.elem "Z /var/lib/rakazo/appdata - rakazo rakazo -" enabled.systemd.tmpfiles.rules
     ))
     (expect "the web's asset archive is a writable folder bound over the read-only package's" (
-      lib.elem "/var/lib/rakazo/webassets:${enabled.services.rakazo-nix.package}/apps/web/asset-archive" (unit enabled "web")
+      lib.elem "/var/lib/rakazo/webassets:${enabled.services.rakazo.server.package}/apps/web/asset-archive" (unit enabled "web")
       .serviceConfig.BindPaths
       && lib.elem "d /var/lib/rakazo/webassets 0700 rakazo-web rakazo-web -" enabled.systemd.tmpfiles.rules
     ))
@@ -622,7 +615,8 @@ let
       ) (failedAssertions revMismatch)
     ))
     (expect "the computer image is a plain package that can be swapped" (
-      swapped.services.rakazo-nix.images.computer.name == "fake-computer-image" && evaluates swapped != ""
+      swapped.services.rakazo.server.images.computer.name == "fake-computer-image"
+      && evaluates swapped != ""
     ))
     (expect "secretsFile is required" (!(builtins.tryEval (evaluates noSecretsFile)).success))
     (expect "the bridges read agenix keys and generate none" (
@@ -640,8 +634,17 @@ let
       && lib.elem "d /var/lib/rakazo 0755 root root -" desktopOnly.systemd.tmpfiles.rules
     ))
     (expect "a server host's rakazo-check also checks its connector" (
-      bridgesWithKeys.services.rakazo-nix.hostCheck.args.beeperBridgeUrl == "http://127.0.0.1:23380"
-      && enabled.services.rakazo-nix.hostCheck.args == { }
+      bridgesWithKeys.services.rakazo.internal.hostCheck.args.beeperBridgeUrl == "http://127.0.0.1:23380"
+      # With no connector, the check's values are the module's defaults: the bridge is off.
+      &&
+        enabled.services.rakazo.internal.hostCheck.args == {
+          beeperBridgeUrl = "";
+          beeperBridgeKeyFile = "";
+          beeperTokenFile = "/var/lib/rakazo/beeper-token";
+          beeperUrl = "http://127.0.0.1:23373";
+          beeperDesktopService = false;
+          beeperDesktopUser = null;
+        }
     ))
     (expect "without the docker provider there is no Docker, supervisor, image or bot firewall" (
       evaluates noComputers != ""
@@ -666,7 +669,7 @@ let
     ))
     (expect "the connector's token follows the server's stateDir" (
       lib.elem "beeper-token:/srv/rakazo/beeper-token" movedState.systemd.services.beeper-bridge.serviceConfig.LoadCredential
-      && movedState.services.rakazo-nix.hostCheck.args.beeperTokenFile == "/srv/rakazo/beeper-token"
+      && movedState.services.rakazo.internal.hostCheck.args.beeperTokenFile == "/srv/rakazo/beeper-token"
     ))
     (expect "a module's environment and credentials reach the units it names, and no other" (
       evaluates contributed != ""
@@ -716,8 +719,8 @@ let
       && lib.elem "postgresqlBackup-rakazo.service" (unit enabled "backup").requires
       && !configured.services.postgresqlBackup.enable
     ))
-    (expect "Podman socket turned back on fails with a message naming services.rakazo-nix" (
-      lib.any (lib.hasInfix "services.rakazo-nix") (failedAssertions podmanSocketBack)
+    (expect "Podman socket turned back on fails with a message naming services.rakazo.server" (
+      lib.any (lib.hasInfix "services.rakazo.server") (failedAssertions podmanSocketBack)
     ))
   ];
 

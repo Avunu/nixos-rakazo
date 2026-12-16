@@ -1,4 +1,4 @@
-# services.rakazo-nix.connectors.privateHosts: what it sets, and what it refuses.
+# services.rakazo.server.connectors.privateHosts: what it sets, and what it refuses.
 {
   lib,
   nixpkgs,
@@ -20,7 +20,7 @@ let
             fsType = "ext4";
           };
           system.stateVersion = "26.11";
-          services.rakazo-nix = {
+          services.rakazo.server = {
             enable = true;
             secretsFile = "/run/agenix/rakazo.env";
             connectors.privateHosts = hosts;

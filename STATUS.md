@@ -33,7 +33,7 @@ computers.
   `ci-pins`, `dependabot`, `check-names`, `workflows` and `options-doc`; `nix fmt`, a dev shell and
   prek hooks; the `check`, `pr-policy`, `autofix`, `docs`, `dependabot-auto-merge`,
   `upstream-update` and `release` workflows; release-please from `1.0.0`; Dependabot without the
-  upstream input; `rakazo-nix policy` on devops-nix's standards-core.
+  upstream input; `nixos-rakazo policy` on devops-nix's standards-core.
 - Bot computers on Incus (`modules/incus.nix`: restricted project, ACL, home mount), tested through the
   API with `incus-computers` and `incus-nspawn`; the `.real` variants use the published image and are
   not checks.

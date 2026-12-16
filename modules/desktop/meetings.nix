@@ -20,7 +20,7 @@ let
     mkOption
     types
     ;
-  cfg = config.services.rakazo-nix.meetings;
+  cfg = config.services.rakazo.client.meetings;
   home = config.users.users.${cfg.user}.home;
   group = config.users.users.${cfg.user}.group;
 
@@ -29,12 +29,10 @@ let
 
   # As in connectors.nix: a string, so a secret file is never copied into the
   # world-readable Nix store.
-  absolutePath = types.addCheck types.str (lib.hasPrefix "/") // {
-    description = "absolute path (as a string, so the file is not copied into the Nix store)";
-  };
+  inherit (import ../../lib/types.nix { inherit lib; }) absolutePath;
 in
 {
-  options.services.rakazo-nix.meetings = {
+  options.services.rakazo.client.meetings = {
     enable = mkEnableOption "meeting transcription into Markdown for agents";
 
     user = mkOption {
@@ -51,7 +49,18 @@ in
     };
 
     model = mkOption {
-      type = types.str;
+      type = types.enum [
+        "tiny"
+        "tiny.en"
+        "base"
+        "base.en"
+        "small"
+        "small.en"
+        "medium"
+        "medium.en"
+        "large-v2"
+        "large-v3"
+      ];
       default = "small";
       description = ''
         Whisper model. On a laptop CPU, `small` runs near real time;
@@ -94,17 +103,6 @@ in
       '';
     };
 
-    recorder.voiceModel = mkOption {
-      type = types.nullOr absolutePath;
-      default = null;
-      example = "/etc/piper/voice/en_US-amy-medium.onnx";
-      description = ''
-        A Piper voice (.onnx) that says "let everyone know this call is being
-        recorded" when a recording starts. Null shows the reminder as a
-        notification only.
-      '';
-    };
-
     recorder.notify.enable = mkOption {
       type = types.bool;
       default = true;
@@ -120,7 +118,6 @@ in
     environment.systemPackages = lib.optional cfg.recorder.enable (
       pkgs.callPackage ../../pkgs/meeting-record.nix {
         inherit (cfg) baseDir;
-        inherit (cfg.recorder) voiceModel;
       }
     );
     # Only some share/ folders reach /run/current-system/sw by default. This

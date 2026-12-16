@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Add rakazo-nix to a NixOS host, write its secrets, start Rakazo and make the first account.
+description: Add nixos-rakazo to a NixOS host, write its secrets, start Rakazo and make the first account.
 order: 2
 tags: [quick-start, nixos, secrets, agenix]
 updated: 2026-12-11
@@ -10,12 +10,12 @@ This page takes a NixOS host to a running Rakazo, reachable on that host only. I
 
 ## 1. Add the flake
 
-**rakazo-nix owns the upstream pin** (its `rakazo` input and `image-lock.json`), so your configuration must not have a `rakazo` input or a `rakazo-nix.inputs.rakazo.follows` line. The `release` branch carries every release.
+**nixos-rakazo owns the upstream pin** (its `rakazo` input and `image-lock.json`), so your configuration must not have a `rakazo` input or a `nixos-rakazo.inputs.rakazo.follows` line. The `release` branch carries every release.
 
 ```nix
 inputs = {
-  rakazo-nix.url = "github:Avunu/rakazo-nix/release";
-  rakazo-nix.inputs.nixpkgs.follows = "nixpkgs";
+  nixos-rakazo.url = "github:Avunu/nixos-rakazo/release";
+  nixos-rakazo.inputs.nixpkgs.follows = "nixpkgs";
   agenix.url = "github:ryantm/agenix";
   agenix.inputs.nixpkgs.follows = "nixpkgs";
 };
@@ -53,7 +53,7 @@ Then fill in the file and encrypt it. `rakazo-secrets generate` writes every mis
 
 ```sh
 cd /etc/nixos/secrets
-nix run github:Avunu/rakazo-nix/release#rakazo-secrets -- generate ~/rakazo.env
+nix run github:Avunu/nixos-rakazo/release#rakazo-secrets -- generate ~/rakazo.env
 EDITOR="cp $HOME/rakazo.env" nix run github:ryantm/agenix -- -e rakazo.env.age
 shred -u ~/rakazo.env
 ```
@@ -65,12 +65,12 @@ Later, `nix run github:ryantm/agenix -- -e rakazo.env.age` opens the decrypted f
 ```nix
 imports = [
   inputs.agenix.nixosModules.default
-  inputs.rakazo-nix.nixosModules.server
+  inputs.nixos-rakazo.nixosModules.server
 ];
 
 age.secrets.rakazo-env.file = ./secrets/rakazo.env.age;
 
-services.rakazo-nix = {
+services.rakazo.server = {
   enable = true;
   secretsFile = config.age.secrets.rakazo-env.path;
   dockerUsers = [ "alice" ]; # may run `docker` without sudo; the group is root-equivalent
@@ -102,14 +102,14 @@ The first build takes a while: it compiles the server and fetches the bot comput
 To use Rakazo from another device, give the web UI an HTTPS address, such as `sudo tailscale serve --bg 5173`, then tell Rakazo that the address is its own:
 
 ```nix
-services.rakazo-nix.publicUrl = "https://<machine>.<tailnet>.ts.net";
+services.rakazo.server.publicUrl = "https://<machine>.<tailnet>.ts.net";
 ```
 
-`publicUrl` sets `WEB_ORIGIN`, `BETTER_AUTH_URL`, `API_URL` and the web server's accepted host. After that, **sign in only at that address**, on the host too: sign-ins from `http://127.0.0.1:5173` are refused with a 403. For a Cloudflare tunnel, use `services.rakazo-nix.cloudflare` instead ([Server](production/server.md)).
+`publicUrl` sets `WEB_ORIGIN`, `BETTER_AUTH_URL`, `API_URL` and the web server's accepted host. After that, **sign in only at that address**, on the host too: sign-ins from `http://127.0.0.1:5173` are refused with a 403. For a Cloudflare tunnel, use `services.rakazo.server.cloudflare` instead ([Server](production/server.md)).
 
 ## Next
 
-- [Options](reference/options.md), for ports, computer limits, backups and local model servers.
+- [Server options](reference/options-server.md) and [client options](reference/options-client.md), for ports, computer limits, backups, local model servers and the desktop connectors.
 - [Operations](reference/operations.md), for backups, upgrades and rollback.
 - [Server](production/server.md), for a production instance, with [Computers](production/computers.md) and [Connectors](production/connectors.md).
 - [Desktop](desktop/README.md), to connect your own machine, and [Development](development/README.md), to work on Rakazo.

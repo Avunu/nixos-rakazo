@@ -5,7 +5,7 @@
 #   - NixOS's own `virtualisation.incus` with a preseed for the storage pool and the bot bridge;
 #   - a oneshot (rakazo-incus-setup) that sets up what a preseed cannot: the network ACL, the
 #     restricted project and its profile, and the provider's client certificate;
-#   - what the API and worker read: environment and credentials through `units.*`.
+#   - what the API and worker read: settings and credentials, through `settings` and `units.*`.
 #
 # Host requirements (devices, kernel modules, sysctls, CAP_BPF) are in
 # docs/production/computers.md.
@@ -30,7 +30,16 @@ let
   imageUid = 1000;
   screenPort = 6100;
 
+  # The project, the bridge and the network ACL the module creates. Their names are fixed: a
+  # bridge under another name would be a new bridge.
+  incusProject = "rakazo";
+  bridgeName = "rakazo0";
+  aclName = "rakazo-computers";
+
   bridgeAddress = lib.head (lib.splitString "/" inc.bridge.address);
+
+  # Incus takes every config value as a string.
+  incusValue = v: if lib.isBool v then lib.boolToString v else toString v;
 
   # Docker-style sizes ("1536m", "2g") as Incus writes them.
   incusMemory =
@@ -39,7 +48,7 @@ let
       m = builtins.match "([0-9]+)([kKmMgG]?)[bB]?" value;
     in
     if m == null then
-      throw "services.rakazo-nix.computer.memory = \"${value}\" is not a size such as 1536m or 2g"
+      throw "services.rakazo.server.computer.memory = \"${value}\" is not a size such as 1536m or 2g"
     else
       builtins.elemAt m 0
       + {
@@ -127,20 +136,7 @@ let
 
   project = {
     description = "Rakazo bot computers";
-    config = {
-      "features.images" = "true";
-      "features.profiles" = "true";
-      restricted = "true";
-      "restricted.networks.access" = inc.bridge.name;
-      "restricted.images.servers" = imageRegistry;
-      "limits.containers" = toString inc.maxComputers;
-    }
-    // lib.optionalAttrs inc.homeMount {
-      "restricted.devices.disk" = "allow";
-      "restricted.devices.disk.paths" = homes;
-      "restricted.idmap.uid" = toString imageUid;
-      "restricted.idmap.gid" = toString imageUid;
-    };
+    config = lib.mapAttrs (_: incusValue) inc.settings;
   };
 
   profile = {
@@ -156,8 +152,8 @@ let
       eth0 = {
         type = "nic";
         name = "eth0";
-        network = inc.bridge.name;
-        "security.acls" = inc.network.acl;
+        network = bridgeName;
+        "security.acls" = aclName;
         "security.acls.default.egress.action" = "allow";
         "security.ipv4_filtering" = "true";
         "security.ipv6_filtering" = "true";
@@ -184,14 +180,14 @@ let
       incus admin waitready --timeout=120
 
       # The network ACL that keeps computers off private, tailnet and host addresses.
-      incus network acl show ${q inc.network.acl} >/dev/null 2>&1 \
-        || incus network acl create ${q inc.network.acl}
-      incus network acl edit ${q inc.network.acl} <${aclFile}
+      incus network acl show ${q aclName} >/dev/null 2>&1 \
+        || incus network acl create ${q aclName}
+      incus network acl edit ${q aclName} <${aclFile}
 
       # The project, and its own default profile (a restricted project cannot share one).
-      incus project show ${q inc.project} >/dev/null 2>&1 || incus project create ${q inc.project}
-      incus project edit ${q inc.project} <${projectFile}
-      incus profile edit default --project ${q inc.project} <${profileFile}
+      incus project show ${q incusProject} >/dev/null 2>&1 || incus project create ${q incusProject}
+      incus project edit ${q incusProject} <${projectFile}
+      incus profile edit default --project ${q incusProject} <${profileFile}
 
       # The provider's certificate and key: made once, kept outside the store, trusted for this
       # project only.
@@ -207,10 +203,10 @@ let
         | cut -d= -f2 | tr -d : | tr 'A-F' 'a-f')
       trusted=$(incus config trust show "$fingerprint" 2>/dev/null || true)
       if ! { grep -qx 'restricted: true' <<<"$trusted" \
-        && grep -qx -- '- ${inc.project}' <<<"$trusted"; }; then
+        && grep -qx -- '- ${incusProject}' <<<"$trusted"; }; then
         [ -z "$trusted" ] || incus config trust remove "$fingerprint"
         incus config trust add-certificate ${stateDir}/client.crt --restricted \
-          --projects ${q inc.project} --name rakazo
+          --projects ${q incusProject} --name rakazo
       fi
       # The server's own certificate, which the provider trusts exactly.
       install -m 0600 /var/lib/incus/server.crt ${stateDir}/server.crt
@@ -218,12 +214,7 @@ let
   };
 in
 {
-  options.services.rakazo-nix.computers.incus = {
-    project = mkOption {
-      type = types.str;
-      default = "rakazo";
-      description = "The restricted Incus project the computers live in.";
-    };
+  options.services.rakazo.server.computers.incus = {
     image = mkOption {
       type = types.str;
       default = "${computerImage.name}@${computerImage.digest}";
@@ -248,12 +239,29 @@ in
         local storage. Never give a nested Incus a ZFS device: it exposes the host's pools.
       '';
     };
-    maxComputers = mkOption {
-      type = types.ints.positive;
-      default = 8;
+    settings = mkOption {
+      type = types.submodule {
+        freeformType = types.attrsOf (
+          types.oneOf [
+            types.bool
+            types.int
+            types.str
+          ]
+        );
+        options."limits.containers" = mkOption {
+          type = types.ints.positive;
+          description = ''
+            Most computers the project may hold at once. A `dir` pool has no disk quota per
+            computer, so this and the memory limit are the budget.
+          '';
+        };
+      };
+      default = { };
       description = ''
-        Most computers the project may hold at once. A `dir` pool has no disk quota per
-        computer, so this and the memory limit are the budget.
+        Config keys of the restricted Incus project the computers live in, by Incus's
+        names. The module sets the keys that keep the computers isolated, so a conflicting
+        value for one of those is an evaluation error. `limits.containers` is the budget
+        and defaults to 8.
       '';
     };
     homeMount = mkOption {
@@ -267,11 +275,6 @@ in
       '';
     };
     bridge = {
-      name = mkOption {
-        type = types.strMatching "[a-z][a-z0-9]{0,14}";
-        default = "rakazo0";
-        description = "The bridge computers attach to.";
-      };
       address = mkOption {
         type = types.str;
         default = "10.77.0.1/24";
@@ -279,11 +282,6 @@ in
       };
     };
     network = {
-      acl = mkOption {
-        type = types.str;
-        default = "rakazo-computers";
-        description = "Name of the network ACL on each computer's NIC.";
-      };
       extraBlockedRanges = mkOption {
         type = types.listOf types.str;
         default = [ ];
@@ -303,18 +301,35 @@ in
           {
             assertion = lib.hasInfix "/" inc.image;
             message = ''
-              services.rakazo-nix.computers.incus.image must name a registry, such as
+              services.rakazo.server.computers.incus.image must name a registry, such as
               ghcr.io/example/computer@sha256:...: Incus pulls it over https.
             '';
           }
           {
-            assertion = cfg.computer.memory != "none" && cfg.computer.pidsLimit != "none";
+            assertion = cfg.computer.memory != null && cfg.computer.pidsLimit != null;
             message = ''
               computers.provider = "incus" needs computer.memory and computer.pidsLimit set:
               upstream's provider falls back to its own limits when they are empty.
             '';
           }
         ];
+
+        # The project's keys. The ones that keep computers isolated are set outright, so a
+        # conflicting value is an evaluation error; the computer budget is a default.
+        services.rakazo.server.computers.incus.settings = {
+          "features.images" = "true";
+          "features.profiles" = "true";
+          restricted = "true";
+          "restricted.networks.access" = bridgeName;
+          "restricted.images.servers" = imageRegistry;
+          "limits.containers" = lib.mkDefault 8;
+        }
+        // lib.optionalAttrs inc.homeMount {
+          "restricted.devices.disk" = "allow";
+          "restricted.devices.disk.paths" = homes;
+          "restricted.idmap.uid" = toString imageUid;
+          "restricted.idmap.gid" = toString imageUid;
+        };
 
         virtualisation.incus = {
           enable = true;
@@ -328,7 +343,7 @@ in
             ];
             networks = [
               {
-                name = inc.bridge.name;
+                name = bridgeName;
                 type = "bridge";
                 config = {
                   "ipv4.address" = inc.bridge.address;
@@ -352,7 +367,7 @@ in
           "net.bridge.bridge-nf-call-arptables" = 0;
         };
         # DHCP and DNS from the bridge. Without them a computer gets no address.
-        networking.firewall.interfaces.${inc.bridge.name} = {
+        networking.firewall.interfaces.${bridgeName} = {
           allowedUDPPorts = [
             53
             67
@@ -393,29 +408,28 @@ in
           after = [ "rakazo-incus-setup.service" ];
         };
 
-        services.rakazo-nix.units =
-          let
-            provider = {
-              environment = {
-                INCUS_SANDBOX_URL = "https://${inc.address}";
-                INCUS_SANDBOX_PROJECT = inc.project;
-                INCUS_SANDBOX_COMPUTER_IMAGE = inc.image;
-                INCUS_SANDBOX_CPU_LIMIT = toString cfg.computer.cpus;
-                INCUS_SANDBOX_MEMORY_LIMIT = incusMemory cfg.computer.memory;
-                INCUS_SANDBOX_PROCESS_LIMIT = toString cfg.computer.pidsLimit;
-              }
-              // lib.optionalAttrs inc.homeMount { INCUS_SANDBOX_HOME_MOUNT = "true"; };
-              credentials = {
-                INCUS_SANDBOX_CLIENT_CERT = "${stateDir}/client.crt";
-                INCUS_SANDBOX_CLIENT_KEY = "${stateDir}/client.key";
-                INCUS_SANDBOX_SERVER_CERT = "${stateDir}/server.crt";
-              };
-            };
-          in
-          {
-            api = provider;
-            worker = provider;
+        services.rakazo.server.settings = {
+          INCUS_SANDBOX_URL = "https://${inc.address}";
+          INCUS_SANDBOX_PROJECT = incusProject;
+          INCUS_SANDBOX_COMPUTER_IMAGE = inc.image;
+          # A null cpus is no CPU cap, which upstream spells "none", as it did before.
+          INCUS_SANDBOX_CPU_LIMIT = if cfg.computer.cpus == null then "none" else toString cfg.computer.cpus;
+        }
+        // lib.optionalAttrs (cfg.computer.memory != null) {
+          INCUS_SANDBOX_MEMORY_LIMIT = incusMemory cfg.computer.memory;
+        }
+        // lib.optionalAttrs (cfg.computer.pidsLimit != null) {
+          INCUS_SANDBOX_PROCESS_LIMIT = toString cfg.computer.pidsLimit;
+        }
+        // lib.optionalAttrs inc.homeMount { INCUS_SANDBOX_HOME_MOUNT = "true"; };
+
+        services.rakazo.server.units = lib.genAttrs [ "api" "worker" ] (_: {
+          credentials = {
+            INCUS_SANDBOX_CLIENT_CERT = "${stateDir}/client.crt";
+            INCUS_SANDBOX_CLIENT_KEY = "${stateDir}/client.key";
+            INCUS_SANDBOX_SERVER_CERT = "${stateDir}/server.crt";
           };
+        });
       }
 
       (lib.mkIf inc.homeMount {

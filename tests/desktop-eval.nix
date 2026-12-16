@@ -14,7 +14,7 @@ let
     (nixpkgs.lib.nixosSystem {
       inherit system;
       modules = [
-        nixosModules.desktop
+        nixosModules.client
         {
           boot.loader.grub.device = "nodev";
           fileSystems."/" = {
@@ -39,7 +39,7 @@ let
       ++ modules;
     }).config;
 
-  everything.services.rakazo-nix = {
+  everything.services.rakazo.client = {
     desktop.enable = true;
     cli.enable = true;
     connectors.beeper = {
@@ -68,7 +68,7 @@ let
     nixosModules.server
     everything
     {
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         secretsFile = "/run/agenix/rakazo.env";
         computers.provider = "none";
@@ -76,7 +76,7 @@ let
     }
   ];
   tailscaleWithoutConnector = evalHost [
-    { services.rakazo-nix.connectors.beeper.tailscale.enable = true; }
+    { services.rakazo.client.connectors.beeper.tailscale.enable = true; }
   ];
   tailscaleOff = evalHost [
     everything
@@ -88,7 +88,7 @@ let
   expect = name: ok: if ok then name else throw "rakazo desktop eval check failed: ${name}";
 
   packageNames = config: map lib.getName config.environment.systemPackages;
-  cliBinary = config: config.services.rakazo-nix.cli.package.meta.mainProgram;
+  cliBinary = config: config.services.rakazo.client.cli.package.meta.mainProgram;
   script = workstation.systemd.services.rakazo-tailscale-beeper.script;
 
   results = [

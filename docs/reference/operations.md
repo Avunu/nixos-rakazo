@@ -34,11 +34,11 @@ updated: 2026-12-11
 
 A timer runs `rakazo-backup` once a day. Each run writes a root-only folder such as `/var/backups/rakazo/<timestamp>/`:
 
-- `rakazo.dump`: the database, `pg_dump --format=custom` of the `rakazo` database, with its owners and privileges (a copy of the nightly dump `services.postgresqlBackup` writes to `/var/backup/postgresql`, which keeps only the newest and ignores `keepDays`).
+- `rakazo.dump`: the database, `pg_dump --format=custom` of the `rakazo` database, with its owners and privileges (a copy of the nightly dump `services.postgresqlBackup` writes to `/var/backup/postgresql`, which keeps only the newest and ignores the seven-day retention).
 - `appdata.tgz`: the app data folder. Bots may write while it is archived, so "file changed as we read it" warnings are expected.
 - `SHA256SUMS`.
 
-A backup is renamed into place only once it is complete. Folders older than `backup.keepDays` are deleted. Take one now with `sudo systemctl start rakazo-backup`. The secrets file is not included: keep `ENCRYPTION_KEY` safe separately.
+A backup is renamed into place only once it is complete. Folders older than seven days are deleted. Take one now with `sudo systemctl start rakazo-backup`. The secrets file is not included: keep `ENCRYPTION_KEY` safe separately.
 
 ## Restore
 
@@ -73,7 +73,7 @@ On a new machine, make the same secrets file available before the first start; w
 
 ## Upgrade
 
-### From PostgreSQL 16 (an older rakazo-nix, or the module before 18)
+### From PostgreSQL 16 (an older nixos-rakazo, or the module before 18)
 
 The module now runs PostgreSQL 18. NixOS keeps one data directory per major version, so a host that rebuilds gets an **empty** `/var/lib/postgresql/18`: the migration runs on it, signups are off, and the instance looks new. Nothing is deleted; the old cluster stays in `/var/lib/postgresql/16`. Move the data **before** the first rebuild:
 
@@ -84,28 +84,14 @@ The module now runs PostgreSQL 18. NixOS keeps one data directory per major vers
 
 Any other database on the host that relied on the module's PostgreSQL moves to 18 as well; set `services.postgresql.package` to keep another version.
 
-### From the earlier layout (names)
-
-There are no renamed-option aliases; an old configuration fails with "option does not exist". Rename:
-
-| Before | Now |
-| --- | --- |
-| `services.rakazo` | `services.rakazo-nix` |
-| `services.meetings` | `services.rakazo-nix.meetings` |
-| `beeperBridge.*` | `connectors.beeper.*` |
-| `nixosModules.rakazo`, `nixosModules.meetings` | `nixosModules.server`, `nixosModules.desktop`, or `nixosModules.default` |
-| `packages.rakazo-server` | `packages.server` |
-
-Behaviour that also changed: signups are off by default (read on the first start only, so an existing database is unaffected); `rakazo-db-password` is gone and the owner role has no password; `DATABASE_URL` is built on the host, so `DATABASE_URL`, `POSTGRES_PASSWORD` and `DATABASE_MIGRATION_URL` in an old secrets file are ignored; the web server runs as `rakazo-web` and the migration as `rakazo-migrate`; and `migrate.timeout` defaults to `infinity`, so a hung migration blocks `nixos-rebuild switch` until you stop `rakazo-migrate`.
-
 ### Every release
 
-A host takes a new rakazo-nix release by updating its flake input (`nix flake update rakazo-nix`) and rebuilding.
+A host takes a new nixos-rakazo release by updating its flake input (`nix flake update nixos-rakazo`) and rebuilding.
 
 > [!IMPORTANT]
 > Back up first. Migrations run before the API starts and only go forward: going back a generation restores the old server, not the old database schema.
 
-Moving the upstream pin happens in a checkout of rakazo-nix. The `upstream-update` workflow does it daily and opens a pull request. By hand:
+Moving the upstream pin happens in a checkout of nixos-rakazo. The `upstream-update` workflow does it daily and opens a pull request. By hand:
 
 ```sh
 rakazo-update              # the newest release with published images
@@ -123,7 +109,7 @@ If upstream's Compose file changed, the update is refused with the differences b
 
 ## Disk use
 
-The module prunes Docker weekly (`--all`, never volumes); rollback does not depend on Docker's cache. Old generations keep their store paths alive, and rakazo-nix does not decide how your machine collects garbage:
+The module prunes Docker weekly (`--all`, never volumes); rollback does not depend on Docker's cache. Old generations keep their store paths alive, and nixos-rakazo does not decide how your machine collects garbage:
 
 ```nix
 nix.gc = {

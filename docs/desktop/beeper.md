@@ -20,7 +20,7 @@ Tool results also tell the bot that message text was written by other people and
 instructions. That helps against messages crafted to steer a bot, but it's no guarantee. The two
 locks above are the real protection.
 
-The connector is part of `nixosModules.desktop`, so import that module on the machine that runs
+The connector is part of `nixosModules.client`, so import that module on the machine that runs
 Beeper Desktop. It does not need the server on the same machine.
 
 Setup (Beeper Desktop must be running on this machine, with Remote Access **off**):
@@ -28,8 +28,8 @@ Setup (Beeper Desktop must be running on this machine, with Remote Access **off*
 1. Make a key for it: a random string in a root-only file outside the store, from agenix,
    sops-nix or by hand. Then turn the connector on and rebuild:
    ```nix
-   imports = [ inputs.rakazo-nix.nixosModules.desktop ];
-   services.rakazo-nix.connectors.beeper = {
+   imports = [ inputs.nixos-rakazo.nixosModules.client ];
+   services.rakazo.client.connectors.beeper = {
      enable = true;
      keyFile = "/run/secrets/beeper-bridge-key"; # root-only, outside the store
    };
@@ -41,7 +41,7 @@ Setup (Beeper Desktop must be running on this machine, with Remote Access **off*
    sudo systemctl start beeper-bridge
    ```
 3. Give it an HTTPS address on your tailnet: set
-   `services.rakazo-nix.connectors.beeper.tailscale.enable = true`. See
+   `services.rakazo.client.connectors.beeper.tailscale.enable = true`. See
    [connectors](connectors.md).
 4. In Rakazo, go to **Integrations** and add an MCP server with URL
    `https://<machine>.<tailnet>.ts.net:8443/mcp`. For the token, paste the bridge key from
@@ -53,7 +53,7 @@ rebuild restarts the desktop shell, and nothing brings it back. To keep it runni
 run it as a user service in your graphical session, restarted whenever it stops:
 
 ```nix
-services.rakazo-nix.connectors.beeper.desktop = {
+services.rakazo.client.connectors.beeper.desktop = {
   enable = true;
   user = "your-user";
 };

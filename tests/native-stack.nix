@@ -36,7 +36,7 @@ testers.runNixOSTest {
         diskSize = 8192;
       };
       environment.systemPackages = [ pkgs.jq ];
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         images.computer = standin;
       };

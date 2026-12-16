@@ -21,7 +21,7 @@ let
             fsType = "ext4";
           };
           system.stateVersion = "26.11";
-          services.rakazo-nix = {
+          services.rakazo.server = {
             enable = true;
             secretsFile = "/run/agenix/rakazo.env";
             computers.provider = "incus";
@@ -33,21 +33,21 @@ let
 
   default = eval { };
   nspawn = eval { boot.isContainer = true; };
-  noMount = eval { services.rakazo-nix.computers.incus.homeMount = false; };
+  noMount = eval { services.rakazo.server.computers.incus.homeMount = false; };
   sized = eval {
-    services.rakazo-nix.computer = {
+    services.rakazo.server.computer = {
       memory = "2g";
       cpus = 1;
       pidsLimit = 300;
     };
   };
-  docker = eval { services.rakazo-nix.computers.provider = lib.mkForce "docker"; };
-  unlimited = eval { services.rakazo-nix.computer.memory = "none"; };
-  badImage = eval { services.rakazo-nix.computers.incus.image = "computer:latest"; };
+  docker = eval { services.rakazo.server.computers.provider = lib.mkForce "docker"; };
+  unlimited = eval { services.rakazo.server.computer.memory = null; };
+  badImage = eval { services.rakazo.server.computers.incus.image = "computer:latest"; };
 
   failed = config: lib.filter (a: !a.assertion) config.assertions;
-  units = config: config.services.rakazo-nix.units;
-  env = config: unit: (units config).${unit}.environment;
+  units = config: config.services.rakazo.server.units;
+  env = config: unit: config.systemd.services."rakazo-${unit}".environment;
   drv = config: builtins.unsafeDiscardStringContext config.system.build.toplevel.drvPath;
   acl = builtins.fromJSON (
     builtins.readFile (
@@ -79,7 +79,13 @@ assert lib.all (unit: (env default unit).INCUS_SANDBOX_URL == "https://127.0.0.1
   "api"
   "worker"
 ];
-assert (env default "web") == { } && (env default "supervisor") == { };
+# The supervisor is the Docker provider's unit, so it is checked only where it exists.
+assert lib.all (unit: !lib.any (lib.hasPrefix "INCUS_") (lib.attrNames (env default unit))) (
+  lib.filter (unit: default.systemd.services ? "rakazo-${unit}") [
+    "web"
+    "supervisor"
+  ]
+);
 assert (env default "api").INCUS_SANDBOX_PROJECT == "rakazo";
 assert
   (env default "api").INCUS_SANDBOX_COMPUTER_IMAGE
@@ -104,7 +110,7 @@ assert lib.any (r: r.startUid == 1000 && r.count == 1) default.users.users.root.
 assert lib.any (r: r.startGid == 1000 && r.count == 1) default.users.users.root.subGidRanges;
 assert project.config."restricted.devices.disk.paths" == "/var/lib/rakazo/appdata/homes";
 assert project.config."restricted.idmap.uid" == "1000" && project.config.restricted == "true";
-assert !(noMount.services.rakazo-nix.units.api.environment ? INCUS_SANDBOX_HOME_MOUNT);
+assert !(env noMount "api" ? INCUS_SANDBOX_HOME_MOUNT);
 assert
   !(builtins.fromJSON (
     builtins.readFile (

@@ -1,7 +1,7 @@
 # Test-only: stands in for agenix in the VM tests. A oneshot writes the
 # secrets file with `rakazo-secrets generate` before anything reads it, so
 # the values are random at boot and never in the Nix store, and points
-# `services.rakazo-nix.secretsFile` at it.
+# `services.rakazo.server.secretsFile` at it.
 { pkgs, ... }:
 let
   rakazo-secrets = pkgs.callPackage ../../pkgs/rakazo-secrets.nix { };
@@ -17,7 +17,7 @@ let
   ];
 in
 {
-  services.rakazo-nix.secretsFile = "${dir}/rakazo.env";
+  services.rakazo.server.secretsFile = "${dir}/rakazo.env";
 
   systemd.services.rakazo-test-secrets = {
     description = "Write test secrets, as agenix would decrypt them";

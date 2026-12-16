@@ -1,4 +1,4 @@
-# Bot computers on a real Incus, through Rakazo's own API: services.rakazo-nix with
+# Bot computers on a real Incus, through Rakazo's own API: services.rakazo.server with
 # computers.provider = "incus" (modules/incus.nix) boots in a VM, a person signs up and starts
 # a bot's computer, and upstream's provider code (the server's own, with the carried home
 # mount) runs commands in it over https with the restricted certificate. A venv, a symlink and
@@ -50,7 +50,7 @@ let
           diskSize = 32768;
         };
         networking.hostId = "01234567";
-        services.rakazo-nix = {
+        services.rakazo.server = {
           enable = true;
           computers = {
             provider = "incus";

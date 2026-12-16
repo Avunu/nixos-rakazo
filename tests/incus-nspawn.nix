@@ -108,7 +108,7 @@ let
                 ];
                 system.stateVersion = "26.11";
                 networking.hostId = "01234567";
-                services.rakazo-nix = {
+                services.rakazo.server = {
                   enable = true;
                   computers = {
                     provider = "incus";

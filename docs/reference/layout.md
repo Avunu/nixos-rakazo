@@ -1,6 +1,6 @@
 ---
 title: Repository layout
-description: Where each part of rakazo-nix lives, how the flake discovers it, and what CI runs.
+description: Where each part of nixos-rakazo lives, how the flake discovers it, and what CI runs.
 order: 6
 tags: [reference, contributing]
 updated: 2026-12-11
@@ -13,11 +13,11 @@ updated: 2026-12-11
 | `pkgs/` | `packages.<name>`, also built as `checks.package-<name>` |
 | `tests/` | `checks.<name>`; helpers live in `tests/support/` |
 | `modules/server/` | a part of `nixosModules.server`, beside `modules/nixos.nix` and `modules/incus.nix` |
-| `modules/desktop/` | a part of `nixosModules.desktop` |
+| `modules/desktop/` | a part of `nixosModules.client` |
 | `parts/` | a flake-parts module: formatter, dev shell, repository checks, the options reference, the tools |
 | `templates/` | `templates.<name>` |
 | `patches/` | a patch on the upstream source the server is built from |
-| `py/rakazo_nix_tools/` | the `rakazo-nix` command |
+| `py/nixos_rakazo_tools/` | the `nixos-rakazo` command |
 | `lib/` | the outputs, the service manifest and shared Nix |
 | `docs/` | these pages, built into the documentation site |
 

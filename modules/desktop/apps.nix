@@ -7,10 +7,10 @@
 }:
 let
   inherit (lib) mkEnableOption mkOption types;
-  cfg = config.services.rakazo-nix;
+  cfg = config.services.rakazo.client;
 in
 {
-  options.services.rakazo-nix = {
+  options.services.rakazo.client = {
     desktop = {
       enable = mkEnableOption ''
         the Rakazo desktop app (`rakazo-desktop`), upstream's AppImage with auto-update off.
@@ -33,7 +33,7 @@ in
       package = mkOption {
         type = types.package;
         default = pkgs.callPackage ../../pkgs/rakazo-cli.nix {
-          binName = if cfg.enable or false then "rakazo-cli" else "rakazo";
+          binName = if config.services.rakazo.server.enable or false then "rakazo-cli" else "rakazo";
         };
         defaultText = lib.literalMD "the version pinned in `pins/desktop.json`";
         description = "The command-line client to install.";

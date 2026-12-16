@@ -10,11 +10,11 @@
 let
   entries = import ./entries.nix lib;
 
-  # What the modules get as the `rakazoNix` argument. Keyed, so a host that imports both
-  # the server and the desktop module gets it once.
+  # What the modules get as the `nixosRakazo` argument. Keyed, so a host that imports both
+  # the server and the client module gets it once.
   moduleArgs = {
-    key = "rakazo-nix#module-args";
-    _module.args.rakazoNix = { inherit inputs self; };
+    key = "nixos-rakazo#module-args";
+    _module.args.nixosRakazo = { inherit inputs self; };
   };
 in
 {
@@ -30,16 +30,18 @@ in
       server =
         { lib, pkgs, ... }:
         {
-          key = "rakazo-nix#server";
+          key = "nixos-rakazo#server";
           imports = [
             moduleArgs
             ../modules/nixos.nix
           ];
-          services.rakazo-nix.upstream = lib.mkDefault inputs.rakazo;
-          services.rakazo-nix.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.server;
+          services.rakazo.server.upstream = lib.mkDefault inputs.rakazo;
+          services.rakazo.server.package =
+            lib.mkDefault
+              self.packages.${pkgs.stdenv.hostPlatform.system}.server;
         };
-      desktop = {
-        key = "rakazo-nix#desktop";
+      client = {
+        key = "nixos-rakazo#client";
         imports = [
           moduleArgs
           ../modules/desktop
@@ -70,7 +72,7 @@ in
           inherit (self) nixosModules;
           inherit system;
           # The same value the modules get, for a test of lib.mkFlake or flakeModules.
-          rakazoNix = { inherit inputs self; };
+          nixosRakazo = { inherit inputs self; };
         }
       );
       checks = lib.mapAttrs (_: path: testScope.callPackage path { }) (entries ../tests);

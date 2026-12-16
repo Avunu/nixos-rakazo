@@ -12,7 +12,7 @@ inside it, ignored, so upstream's tree gets no files from us: no `.envrc`, no `.
 directory, no git hooks.
 
 ```sh
-nix flake new --template github:Avunu/rakazo-nix#workspace rakazo-workspace
+nix flake new --template github:Avunu/nixos-rakazo#workspace rakazo-workspace
 cd rakazo-workspace
 git init && git add . && git commit -m "chore: start the workspace"
 git clone https://github.com/elie222/rakazo rakazo
@@ -50,7 +50,7 @@ RAKAZO_CHECKOUT=worktrees/my-branch devenv up
 ```
 
 `/worktrees/` is ignored like `/rakazo/`. Upstream's `pnpm dev` gives a branch that adds
-migrations a database of its own, on the same server. Or set `rakazo-nix.checkout` in your
+migrations a database of its own, on the same server. Or set `rakazo.checkout` in your
 flake.
 
 ## Notes

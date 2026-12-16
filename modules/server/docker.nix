@@ -4,7 +4,7 @@
   config,
   lib,
   pkgs,
-  rakazoNix,
+  nixosRakazo,
   ...
 }:
 let
@@ -15,6 +15,8 @@ let
     computerRef
     manifest
     nodejs
+    settingsEnv
+    startTimeout
     supervisorPort
     supervisorUrl
     dataDir
@@ -28,7 +30,7 @@ let
   docker = config.virtualisation.docker.package;
   podman = config.virtualisation.podman;
 
-  inherit (rakazoNix.inputs.devops-nix.lib.nixos) hardening;
+  inherit (nixosRakazo.inputs.devops-nix.lib.nixos) hardening;
 
   composeOnly = [ "RAKAZO_LOOPBACK_HOST" ];
   literals = lib.filterAttrs (
@@ -46,8 +48,7 @@ let
       # published on loopback instead, which is what host-run supervisors use.
       SANDBOX_SCREEN_NETWORK = "published";
     }
-    // cfg.units.supervisor.environment
-    // lib.intersectAttrs manifest.supervisor.environment cfg.extraSettings;
+    // lib.intersectAttrs manifest.supervisor.environment (settingsEnv cfg.settings);
 
   # Upstream's supervisor runs its TypeScript through tsx; the built package carries it.
   tsx = "${app}/infra/sandboxes/supervisor/node_modules/tsx/dist/cli.mjs";
@@ -96,9 +97,10 @@ let
   '';
 in
 {
-  options.services.rakazo-nix = {
+  options.services.rakazo.server = {
     images.computer = mkOption {
       type = types.package;
+      internal = true;
       default = pkgs.dockerTools.pullImage {
         imageName = computerImage.name;
         imageDigest = computerImage.digest;
@@ -115,28 +117,24 @@ in
 
     computer = {
       memory = mkOption {
-        type = types.str;
+        type = types.nullOr types.str;
         default = "1536m";
         example = "2g";
         description = ''
           Memory cap per bot computer, which also caps swap. Upstream's default
           is `2g`; this is lower so a few bots leave room on the workstation.
-          `none` removes the cap.
+          `null` removes the cap.
         '';
       };
       cpus = mkOption {
-        type = types.oneOf [
-          types.ints.positive
-          types.float
-          types.str
-        ];
+        type = types.nullOr (types.either types.ints.positive (types.strMatching "[0-9]+([.][0-9]+)?"));
         default = 2;
-        description = "CPU cores per bot computer (fractions allowed). `none` removes the cap.";
+        description = "CPU cores per bot computer: a whole number, or a decimal string such as \"1.5\" for a fraction. `null` removes the cap.";
       };
       pidsLimit = mkOption {
-        type = types.either types.ints.positive types.str;
+        type = types.nullOr types.ints.positive;
         default = 2048;
-        description = "Process limit per bot computer. `none` removes the cap.";
+        description = "Process limit per bot computer. `null` removes the cap.";
       };
       network = {
         isolate = mkOption {
@@ -246,7 +244,7 @@ in
           ExecStartPost = "${waitHttp}/bin/rakazo-wait-http ${supervisorUrl}/health";
           Restart = "on-failure";
           RestartSec = 5;
-          TimeoutStartSec = "${toString (cfg.startTimeout + 30)}s";
+          TimeoutStartSec = "${toString (startTimeout + 30)}s";
         }
         // hardening {
           readWritePaths = [ dataDir ];
@@ -306,10 +304,10 @@ in
       {
         assertion = !podman.dockerCompat && !podman.dockerSocket.enable;
         message = ''
-          services.rakazo-nix needs real Docker on /run/docker.sock, but
+          services.rakazo.server needs real Docker on /run/docker.sock, but
           virtualisation.podman.dockerCompat or dockerSocket.enable is back on.
           Something set it with mkForce or a higher priority; remove that, or
-          disable services.rakazo-nix.
+          disable services.rakazo.server.
         '';
       }
       {
@@ -319,7 +317,7 @@ in
           in
           m != null && lib.toInt (lib.head m) <= 24;
         message = ''
-          services.rakazo-nix.computer.network.pool must be an IPv4 range of /24
+          services.rakazo.server.computer.network.pool must be an IPv4 range of /24
           or larger, such as "172.30.0.0/16": Docker splits it into one /24
           per bot network.
         '';

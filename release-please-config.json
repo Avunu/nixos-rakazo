@@ -6,16 +6,16 @@
   "bootstrap-sha": "2a9dd1b75728eafc0b3110a0ef6ddff842f110a6",
   "packages": {
     ".": {
-      "package-name": "rakazo-nix",
+      "package-name": "nixos-rakazo",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         {
           "type": "generic",
-          "path": "py/rakazo_nix_tools/rakazo_nix_tools/__init__.py"
+          "path": "py/nixos_rakazo_tools/nixos_rakazo_tools/__init__.py"
         },
         {
           "type": "toml",
-          "path": "py/rakazo_nix_tools/pyproject.toml",
+          "path": "py/nixos_rakazo_tools/pyproject.toml",
           "jsonpath": "$.project.version"
         }
       ]

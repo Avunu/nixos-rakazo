@@ -8,7 +8,7 @@
 }:
 let
   inherit (import ../lib/devenv.nix) findRoot;
-  cfg = config.rakazo-nix;
+  cfg = config.rakazo;
   pwd = builtins.getEnv "PWD";
 
   # The version upstream's `packageManager` names. nixpkgs' pnpm is another one, and the
@@ -30,7 +30,7 @@ let
   processCompose = config.process.managers.process-compose;
 in
 {
-  options.rakazo-nix.checkout = lib.mkOption {
+  options.rakazo.checkout = lib.mkOption {
     type = lib.types.str;
     default = "rakazo";
     description = ''

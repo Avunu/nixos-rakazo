@@ -4,7 +4,7 @@ let
   keyFile = "/var/lib/rakazo-test-secrets/beeper-bridge.key";
 in
 {
-  services.rakazo-nix.connectors.beeper.keyFile = keyFile;
+  services.rakazo.client.connectors.beeper.keyFile = keyFile;
 
   systemd.services.rakazo-test-connector-key = {
     wantedBy = [ "multi-user.target" ];

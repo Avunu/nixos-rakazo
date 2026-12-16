@@ -6,7 +6,8 @@
   pkgs,
 }:
 let
-  cfg = config.services.rakazo-nix;
+  cfg = config.services.rakazo.server;
+  types = import ./types.nix { inherit lib; };
 
   # The image lock: the upstream commit this repo pins, and the bot computer image
   # (the one Docker runs for each bot) with its registry name, tag, digest and the Nix
@@ -14,14 +15,18 @@ let
   imageLock = lib.importJSON ../image-lock.json;
   computerImage = imageLock.images.computer;
 
+  # Upstream reads "none" as no cap, which is what a null memory or pidsLimit means.
+  orNone = value: if value == null then "none" else toString value;
+
   # The Compose translation: upstream's environment for each service, by variable name. The
   # native services start from these values and replace the container-only ones (paths,
   # host names). The drift check keeps this in step with the Compose file.
   manifest = import ./manifest.nix {
-    inherit (cfg) webPort apiPort;
-    computerMemory = cfg.computer.memory;
-    computerCpus = toString cfg.computer.cpus;
-    computerPidsLimit = toString cfg.computer.pidsLimit;
+    inherit (cfg) webPort;
+    apiPort = cfg.settings.API_PORT;
+    computerMemory = orNone cfg.computer.memory;
+    computerCpus = orNone cfg.computer.cpus;
+    computerPidsLimit = orNone cfg.computer.pidsLimit;
     # The Docker provider confines bot computers with its own nftables table
     # (computer.network.isolate), which upstream can't see, so `open` is the honest setting.
     computerEgress = "open";
@@ -40,6 +45,10 @@ let
 
   supervisorPort = 7091;
 
+  # How long a unit waits for its health URL. Not an option: a unit's TimeoutStartSec is
+  # this plus 30 seconds.
+  startTimeout = 300;
+
   # The app login is on this host's database, so its URL is made from the password in the
   # secrets file (a DATABASE_URL the unit or a credential sets wins). `rakazo-env` fills
   # in `{password}`.
@@ -52,9 +61,11 @@ in
     computerImage
     manifest
     supervisorPort
+    startTimeout
     ;
   rakazoEnv = rakazo-env;
   inherit databaseUrlTemplate;
+  inherit (types) absolutePath settingsEnv;
   computerRef = "${computerImage.name}:${computerImage.tag}";
   nodejs = pkgs.nodejs_24;
   supervisorUrl = "http://127.0.0.1:${toString supervisorPort}";
@@ -99,10 +110,10 @@ in
         shift 2
       fi
       url=$1
-      deadline=$((SECONDS + ${toString cfg.startTimeout}))
+      deadline=$((SECONDS + ${toString startTimeout}))
       until curl -fsS "''${socket[@]}" -o /dev/null --max-time 5 "$url"; do
         if [ "$SECONDS" -ge "$deadline" ]; then
-          echo "rakazo: $url did not answer within ${toString cfg.startTimeout}s" >&2
+          echo "rakazo: $url did not answer within ${toString startTimeout}s" >&2
           exit 1
         fi
         sleep 1

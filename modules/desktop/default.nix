@@ -1,4 +1,4 @@
-# nixosModules.desktop: apps and connectors on a user's own machine. Every other .nix file
+# nixosModules.client: apps and connectors on a user's own machine. Every other .nix file
 # in this directory is a fragment of it.
 { lib, ... }:
 {

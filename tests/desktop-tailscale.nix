@@ -74,20 +74,20 @@ testers.runNixOSTest {
 
   nodes.workstation = {
     imports = [
-      nixosModules.desktop
+      nixosModules.client
       ./support/test-connector-key.nix
     ];
     security.pki.certificateFiles = [ "${tls}/cert.pem" ];
     system.switch.enable = true;
     # A workstation already on a tailnet: Tailscale stays when exposure is turned off.
     services.tailscale.enable = true;
-    services.rakazo-nix.connectors.beeper = {
+    services.rakazo.client.connectors.beeper = {
       enable = true;
       tailscale.enable = true;
     };
-    specialisation.moved.configuration.services.rakazo-nix.connectors.beeper.tailscale.port =
+    specialisation.moved.configuration.services.rakazo.client.connectors.beeper.tailscale.port =
       lib.mkForce 9443;
-    specialisation.unpublished.configuration.services.rakazo-nix.connectors.beeper.tailscale.enable =
+    specialisation.unpublished.configuration.services.rakazo.client.connectors.beeper.tailscale.enable =
       lib.mkForce false;
   };
 

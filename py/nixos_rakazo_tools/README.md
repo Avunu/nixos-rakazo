@@ -1,10 +1,10 @@
-# rakazo-nix-tools
+# nixos-rakazo-tools
 
-`rakazo-nix policy`: the commit and pull request rules of this repository, from
+`nixos-rakazo policy`: the commit and pull request rules of this repository, from
 [devops-nix](https://github.com/Avunu/devops-nix)'s standards-core.
 
 ```sh
-nix run .#rakazo-nix-tools -- policy --commit-msg-file .git/COMMIT_EDITMSG --major-free
+nix run .#nixos-rakazo-tools -- policy --commit-msg-file .git/COMMIT_EDITMSG --major-free
 ```
 
 The other commands of this flake (`rakazo-check`, `rakazo-update`, `rakazo-secrets`) are
