@@ -129,7 +129,9 @@ testers.runNixOSTest {
 
     with subtest("stopping the stack removes the socket, and starting it again brings it back"):
         machine.succeed("systemctl stop rakazo.target", timeout=120)
-        machine.fail("test -e /run/rakazo-web/web.sock")
+        # systemd removes the socket file as the socket unit stops, which may come just after
+        # `systemctl stop` returns.
+        machine.wait_until_fails("test -e /run/rakazo-web/web.sock", timeout=30)
         machine.succeed("systemctl start rakazo.target", timeout=300)
         machine.wait_for_unit("rakazo-web.service", timeout=300)
         machine.succeed("curl -fsS --unix-socket /run/rakazo-web/web.sock http://127.0.0.1/ | grep -qx 'ok 127.0.0.1'")

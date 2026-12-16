@@ -19,18 +19,33 @@ def note(msg):
     print(f"==> {msg}", flush=True)
 
 
+def diagnostics():
+    """What the API, the worker and Incus logged, for a failure message: the API's error reply
+    does not carry the provider's reason."""
+    try:
+        return sh(
+            "journalctl -u rakazo-api -u rakazo-worker -u incus --no-pager -n 120 -o cat;"
+            " for f in /var/log/incus/*/forknet-dhcp.log; do"
+            ' [ -s "$f" ] && echo "== $f" && tail -n 20 "$f"; done; true',
+            timeout=120,
+        )
+    except Exception as e:  # noqa: BLE001 - only for the message
+        return f"(no logs: {e})"
+
+
 def rpc(procedure, body=None):
     out = sh(
         f"curl -sS -m 900 -b {JAR} -c {JAR} -H 'origin: {ORIGIN}' -H 'content-type: application/json'"
-        f" -X POST --data {shlex.quote(json.dumps({'json': body}))} {ORIGIN}/rpc/{procedure}",
+        f" -w '\\n%{{http_code}}' -X POST --data {shlex.quote(json.dumps({'json': body}))} {ORIGIN}/rpc/{procedure}",
         timeout=1000,
     )
-    reply = json.loads(out)
-    assert "error" not in reply and reply.get("defined", True) is not False, (
-        procedure,
-        out,
-    )
-    return reply.get("json")
+    text, _, code = out.rpartition("\n")
+    # An error reply nests its code, status and message under "json", with an HTTP error status.
+    if not code.startswith("2"):
+        raise AssertionError(
+            f"{procedure} answered HTTP {code}: {text}\n--- logs ---\n{diagnostics()}"
+        )
+    return json.loads(text).get("json")
 
 
 def instances():
@@ -132,12 +147,13 @@ with subtest("the certificate reaches nothing but its project"):
         ("DELETE", "/1.0/network-acls/rakazo-computers", None),
     ]:
         assert '"error_code":403' in incus_api(path, method, data), (method, path)
-    assert json.loads(incus_api("/1.0/instances?project=default"))["metadata"] == []
+    listed = incus_api("/1.0/instances?project=default")
+    assert json.loads(listed).get("metadata") == [], listed
     assert '"status_code":200' in incus_api(f"/1.0/instances?project={PROJECT}")
 
 with subtest("a person signs up and starts a bot's computer through the API"):
     sh(
-        f"curl -sS -m 120 -c {JAR} -H 'origin: {ORIGIN}' -H 'content-type: application/json'"
+        f"curl -fsS -m 120 -c {JAR} -H 'origin: {ORIGIN}' -H 'content-type: application/json'"
         ' -d \'{"email":"alice@example.com","password":"correct horse battery staple","name":"Alice"}\''
         f" {ORIGIN}/api/auth/sign-up/email | grep -q alice@example.com"
     )
@@ -285,7 +301,7 @@ with subtest(
 
     # the host reaches every one of them, so only the ACL stands between
     for ip in WORLD:
-        sh(f"curl -sS -m 5 http://{ip}/ | grep -q world")
+        sh(f"curl -fsS -m 5 http://{ip}/ | grep -q world")
     sh(
         "python3 -m http.server 8000 --bind 0.0.0.0 --directory /tmp >/dev/null 2>&1 & sleep 1"
     )
