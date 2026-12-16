@@ -20,6 +20,6 @@ jobs:
   docs:
     permissions:
       contents: read # checkout
-    uses: Avunu/site-docs/.github/workflows/check-docs.yml@d3a5f272bccb8342614dc8894731ddd09948fb26 # v0.4.2
+    uses: Avunu/site-docs/.github/workflows/check-docs.yml@b895c77aaefc47c9012613e31a7c546ccbeee204 # main after v0.4.2, whose projects.json has nixos-rakazo
     with:
       path: nixos-rakazo
