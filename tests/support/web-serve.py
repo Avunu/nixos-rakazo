@@ -73,6 +73,7 @@ def refused(path, reason, **extra):
     result = subprocess.run(
         [NODE, SERVE, ROOT],
         env=env(MARK="refused", WEB_SOCKET=path, **extra),
+        check=False,  # it must exit non-zero; the caller checks the code
         capture_output=True,
         text=True,
         timeout=60,
@@ -149,6 +150,7 @@ refused(file_path, "exists and is not a socket")
 refusal = subprocess.run(
     [NODE, SERVE, ROOT],
     env=env(MARK="none"),
+    check=False,  # it must exit non-zero; checked below
     capture_output=True,
     text=True,
     timeout=60,
