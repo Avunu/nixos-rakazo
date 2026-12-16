@@ -15,10 +15,10 @@ you name, and the two patches this flake carries (`patches/`).
 ## Allow a connector host
 
 On the user's machine, serve the connector over HTTPS on the tailnet (`tailscale serve`, see the
-desktop module). On the server:
+client module). On the server:
 
 ```nix
-services.rakazo-nix.connectors.privateHosts = [ "workstation.example.ts.net" ];
+services.rakazo.server.connectors.privateHosts = [ "workstation.example.ts.net" ];
 ```
 
 This sets `MCP_PRIVATE_HOSTS` for the API and the worker. `MCP_ALLOW_PRIVATE_ENDPOINT` stays

@@ -7,19 +7,18 @@ tags: [production, incus]
 updated: 2026-12-11
 ---
 
-`services.rakazo-nix.computers.provider = "incus"` runs each bot's computer as an unprivileged
+`services.rakazo.server.computers.provider = "incus"` runs each bot's computer as an unprivileged
 [Incus](https://linuxcontainers.org/incus/) container on the same host, started from the
 published computer image. Nothing needs Docker or the supervisor. This page covers what the
 module sets up, what the host must provide, and what it does not protect against.
 
 ```nix
 {
-  services.rakazo-nix = {
+  services.rakazo.server = {
     enable = true;
     computers.provider = "incus";
     # Optional, with their defaults:
-    # computers.incus.project = "rakazo";
-    # computers.incus.maxComputers = 8;
+    # computers.incus.settings."limits.containers" = 8;
     # computers.incus.bridge.address = "10.77.0.1/24";
     computer.memory = "2g"; # per computer, as for Docker
   };
@@ -34,12 +33,12 @@ module sets up, what the host must provide, and what it does not protect against
 | Project | `rakazo`, restricted, with its own default profile, `limits.containers`, and the computer image's registry as its only image server |
 | Network ACL | `rakazo-computers` on every computer's NIC: egress to private, link-local, multicast, cloud-metadata and tailnet ranges is rejected (v4 and v6); ingress only on the screen port from the bridge's own address |
 | Certificate | made on first start in `/var/lib/rakazo-incus`, trusted by Incus as restricted to the project; it cannot touch other projects, networks, ACLs or the project's own restrictions |
-| API and worker | `INCUS_SANDBOX_*` in `units.{api,worker}.environment`; certificate, key and the server's certificate in `units.{api,worker}.credentials`; `rakazo-incus-setup.service` runs before both |
+| API and worker | `INCUS_SANDBOX_*` in `settings`; certificate, key and the server's certificate in `units.{api,worker}.credentials`; `rakazo-incus-setup.service` runs before both |
 | Firewall | UDP 53 and 67 and TCP 53 open on the bridge only: without DHCP a computer gets no address |
 | Home mount | `INCUS_SANDBOX_HOME_MOUNT=true`, the `rakazo` user is uid 1000, root's subuid and subgid ranges gain `1000:1`, and the project allows a disk device only for `<stateDir>/appdata/homes` |
 
 `computer.memory`, `computer.cpus` and `computer.pidsLimit` become the Incus limits.
-`computer.memory = "none"` and `computer.pidsLimit = "none"` are refused: upstream's provider
+`computer.memory = null` and `computer.pidsLimit = null` are refused: upstream's provider
 would fall back to its own defaults.
 
 The computer image defaults to the release the server is pinned to, by digest

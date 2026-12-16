@@ -19,7 +19,7 @@ name order, so number them: `0001-short-name.patch`.
 
 | Patch | Variable | Set by |
 | --- | --- | --- |
-| `0001-mcp-private-hosts.patch` | `MCP_PRIVATE_HOSTS` (comma-separated hostnames) | `services.rakazo-nix.connectors.privateHosts` (`modules/server/connectors.nix`) |
-| `0002-incus-home-mount.patch` | `INCUS_SANDBOX_HOME_MOUNT` (`true`) | `modules/incus.nix`, in `units.{api,worker}.environment` |
+| `0001-mcp-private-hosts.patch` | `MCP_PRIVATE_HOSTS` (comma-separated hostnames) | `services.rakazo.server.connectors.privateHosts` (`modules/server/connectors.nix`) |
+| `0002-incus-home-mount.patch` | `INCUS_SANDBOX_HOME_MOUNT` (`true`) | `modules/incus.nix`, in `settings` (API and worker) |
 
 See `docs/production/connectors.md`.

@@ -6,7 +6,7 @@
   "bootstrap-sha": "2a9dd1b75728eafc0b3110a0ef6ddff842f110a6",
   "packages": {
     ".": {
-      "package-name": "rakazo-nix",
+      "package-name": "nixos-rakazo",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         {

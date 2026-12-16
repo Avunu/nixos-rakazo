@@ -35,7 +35,7 @@ testers.runNixOSTest {
         nixosModules.server
         ./support/test-secrets.nix
       ];
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         # The stack never starts here, so a tiny stand-in keeps the image
         # option valid without pulling the real multi-GB image.

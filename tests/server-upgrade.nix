@@ -57,15 +57,15 @@ testers.runNixOSTest {
         pkgs.e2fsprogs
       ];
       system.switch.enable = true;
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         computers.provider = "none";
         package = previous;
       };
-      specialisation.upgraded.configuration.services.rakazo-nix.package = lib.mkForce server;
-      specialisation.broken.configuration.services.rakazo-nix.package = lib.mkForce broken;
+      specialisation.upgraded.configuration.services.rakazo.server.package = lib.mkForce server;
+      specialisation.broken.configuration.services.rakazo.server.package = lib.mkForce broken;
       # The same, to show what the rollback undoes.
-      specialisation.unprotected.configuration.services.rakazo-nix = {
+      specialisation.unprotected.configuration.services.rakazo.server = {
         package = lib.mkForce broken;
         migrate.rollbackOnFailure = false;
       };

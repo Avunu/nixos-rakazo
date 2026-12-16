@@ -1,4 +1,4 @@
-# Serves the web UI on the unix socket systemd creates for it (services.rakazo-nix.webSocketPath),
+# Serves the web UI on the unix socket systemd creates for it (services.rakazo.server.webSocketPath),
 # in a VM: systemd makes the socket with its owner, group and mode, passes it to the web unit, and
 # no web port is opened. The web bundle is a stand-in and only the web unit runs, so the API,
 # worker and migration are not involved. native-stack runs the real app over the TCP port.
@@ -35,7 +35,7 @@ testers.runNixOSTest {
         cores = 2;
         diskSize = 2048;
       };
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         computers.provider = "none";
         package = stub;

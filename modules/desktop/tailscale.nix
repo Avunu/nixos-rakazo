@@ -11,17 +11,20 @@
 }:
 let
   inherit (lib) mkEnableOption mkOption types;
-  connectors = config.services.rakazo-nix.connectors;
-  # Each connector here has an `enable` and a loopback `port`, and a unit of this name.
+  connectors = config.services.rakazo.client.connectors;
+  # Each connector here has an `enable` and a loopback port, and a unit of this name.
   units = {
     beeper = "beeper-bridge.service";
+  };
+  ports = {
+    beeper = connectors.beeper.settings.BRIDGE_PORT;
   };
   names = lib.attrNames units;
   exposed = name: connectors.${name}.tailscale.enable;
   tailscale = lib.getExe config.services.tailscale.package;
 in
 {
-  options.services.rakazo-nix.connectors = lib.genAttrs names (name: {
+  options.services.rakazo.client.connectors = lib.genAttrs names (name: {
     tailscale = {
       enable = mkEnableOption ''
         publishing the ${name} connector to the tailnet with `tailscale serve`, as
@@ -65,7 +68,7 @@ in
               sleep 5
             done
             exec tailscale serve --bg --https=${toString connectors.${name}.tailscale.port} \
-              http://127.0.0.1:${toString connectors.${name}.port}
+              http://127.0.0.1:${toString ports.${name}}
           '';
           serviceConfig = {
             RemainAfterExit = true;
@@ -82,11 +85,11 @@ in
     assertions = lib.concatMap (name: [
       {
         assertion = !exposed name || connectors.${name}.enable;
-        message = "services.rakazo-nix.connectors.${name}.tailscale.enable needs services.rakazo-nix.connectors.${name}.enable.";
+        message = "services.rakazo.client.connectors.${name}.tailscale.enable needs services.rakazo.client.connectors.${name}.enable.";
       }
       {
         assertion = !exposed name || config.services.tailscale.enable;
-        message = "services.rakazo-nix.connectors.${name}.tailscale.enable needs services.tailscale.enable.";
+        message = "services.rakazo.client.connectors.${name}.tailscale.enable needs services.tailscale.enable.";
       }
     ]) names;
   };

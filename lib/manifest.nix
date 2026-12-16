@@ -16,8 +16,8 @@
 #   environment = { NAME = null; }     `${NAME:?}`: from the secrets file
 #   passthrough = [ "NAME" ]           no value, or an empty default: the
 #                                      container gets it only when it's set
-#                                      (in the secrets file, `settings` or
-#                                      `extraSettings`), else it stays unset
+#                                      (in the secrets file, or `settings`),
+#                                      else it stays unset
 #
 # Upstream's `computer` and `data-init` services are deliberately not
 # translated; the `ignored` attrset records why and what they say, and each

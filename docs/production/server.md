@@ -20,7 +20,7 @@ and how to make the first account.
 | `rakazo-migrate` | `rakazo-migrate` | The only user that may log in as the database owner. |
 
 PostgreSQL is 18. NixOS keeps one data directory per major version, so a host that moves
-from an older version starts with an empty cluster: dump and restore first ([steps](../reference/operations.md#from-postgresql-16-an-older-rakazo-nix-or-the-module-before-18)). Set
+from an older version starts with an empty cluster: dump and restore first ([steps](../reference/operations.md#from-postgresql-16-an-older-nixos-rakazo-or-the-module-before-18)). Set
 `services.postgresql.package` yourself to keep another version.
 
 The owner role `rakazo` has no password. It logs in over the local socket, and only as the
@@ -31,22 +31,22 @@ Only the rules for those two roles are added; the rest of `pg_hba.conf` stays Ni
 
 ## Secrets and the public URL
 
-`services.rakazo-nix.secretsFile` is any root-owned file outside the store: agenix, sops-nix
+`services.rakazo.server.secretsFile` is any root-owned file outside the store: agenix, sops-nix
 or a file you manage. `rakazo-secrets generate <file>` fills in what is missing, and
 `rakazo-secrets validate` runs before any unit reads it. It needs `POSTGRES_APP_PASSWORD`,
 `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `SCREEN_PROXY_SECRET` and `SANDBOX_SUPERVISOR_TOKEN`.
 `DATABASE_URL` is made on the host from the app password (a `units.*.credentials.DATABASE_URL`
 overrides it); the owner has no URL secret.
 
-`services.rakazo-nix.publicUrl` (default `http://127.0.0.1:5173`) is the origin browsers use.
+`services.rakazo.server.publicUrl` (default `http://127.0.0.1:5173`) is the origin browsers use.
 It sets `WEB_ORIGIN`, `BETTER_AUTH_URL` and `API_URL`, and the web server's accepted host.
 The web server listens only on this host: a loopback port, or the socket of `webSocketPath`.
 
-For a Cloudflare tunnel, `services.rakazo-nix.cloudflare` runs NixOS's `services.cloudflared`
+For a Cloudflare tunnel, `services.rakazo.server.cloudflare` runs NixOS's `services.cloudflared`
 and sets `publicUrl`:
 
 ```nix
-services.rakazo-nix.cloudflare = {
+services.rakazo.server.cloudflare = {
   enable = true;
   tunnel = "00000000-0000-0000-0000-000000000000";
   credentialsFile = "/run/secrets/rakazo-tunnel.json";
@@ -54,7 +54,7 @@ services.rakazo-nix.cloudflare = {
 };
 ```
 
-To serve the web UI on a unix socket instead of a port, set `services.rakazo-nix.webSocketPath`,
+To serve the web UI on a unix socket instead of a port, set `services.rakazo.server.webSocketPath`,
 for example `/run/rakazo-web/web.sock`. systemd creates the socket as `rakazo-web.socket`, owned
 by the `rakazo-web` user and group with mode 0660, and hands it to the web unit, which listens on
 it through `rakazo-web-serve` (`pkgs/rakazo-web-serve.mjs`). Nothing binds the web port. With
@@ -135,7 +135,7 @@ sockets (`os.networkInterfaces`). Each value is a `mkDefault`, so
 `backup.enable` turns on `services.postgresqlBackup` for the `rakazo` database (custom
 format, uncompressed unless you set otherwise) and a daily `rakazo-backup`, which copies the
 dump into `<backup.dir>/<timestamp>/` with an archive of the app data and `SHA256SUMS`.
-`backup.keepDays` prunes old folders. The secrets file is not in the backup.
+Folders older than seven days are pruned. The secrets file is not in the backup.
 
 ## Bot computers
 

@@ -1,12 +1,19 @@
 # A Cloudflare tunnel to the web UI, through NixOS's own services.cloudflared. TLS ends at
 # Cloudflare, nothing is opened on this host, and `publicUrl` follows the host name.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
-  cfg = config.services.rakazo-nix;
+  server = import ../../lib/server.nix { inherit config lib pkgs; };
+  cfg = config.services.rakazo.server;
   inherit (lib) mkOption types;
+  inherit (server) absolutePath;
 in
 {
-  options.services.rakazo-nix.cloudflare = {
+  options.services.rakazo.server.cloudflare = {
     enable = lib.mkEnableOption "a Cloudflare tunnel to Rakazo's web UI";
     tunnel = mkOption {
       type = types.str;
@@ -14,7 +21,7 @@ in
       description = "The tunnel's UUID (or name), as `services.cloudflared.tunnels` keys it.";
     };
     credentialsFile = mkOption {
-      type = types.str;
+      type = absolutePath;
       example = "/run/secrets/cloudflared.json";
       description = ''
         The tunnel's credentials JSON, outside the Nix store. systemd hands it to
@@ -32,7 +39,7 @@ in
   };
 
   config = lib.mkIf (cfg.enable && cfg.cloudflare.enable) {
-    services.rakazo-nix.publicUrl = lib.mkDefault "https://${cfg.cloudflare.hostname}";
+    services.rakazo.server.publicUrl = lib.mkDefault "https://${cfg.cloudflare.hostname}";
 
     services.cloudflared = {
       enable = true;
@@ -58,7 +65,7 @@ in
     assertions = [
       {
         assertion = !(lib.hasPrefix builtins.storeDir cfg.cloudflare.credentialsFile);
-        message = "services.rakazo-nix.cloudflare.credentialsFile is in the Nix store, which every user can read.";
+        message = "services.rakazo.server.cloudflare.credentialsFile is in the Nix store, which every user can read.";
       }
     ];
   };

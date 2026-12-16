@@ -24,10 +24,10 @@ logs, so rename the machine first if its name says too much.
 ```nix
 { config, ... }:
 {
-  imports = [ inputs.rakazo-nix.nixosModules.desktop ];
+  imports = [ inputs.nixos-rakazo.nixosModules.client ];
 
   age.secrets.beeper-bridge-key.file = ./secrets/beeper-bridge-key.age;
-  services.rakazo-nix.connectors.beeper = {
+  services.rakazo.client.connectors.beeper = {
     enable = true;
     keyFile = config.age.secrets.beeper-bridge-key.path;
     tailscale.enable = true;
@@ -77,13 +77,11 @@ The server needs three things. See also [production connectors](../production/co
   resolving `*.ts.net` there.
 - The machine's full name, and only that, in the list of private hosts MCP may use. This
   flake carries an upstream patch that reads it from `MCP_PRIVATE_HOSTS` (comma-separated
-  exact names, lowercase, no port or wildcard) on the API and worker:
+  exact names, lowercase, no port or wildcard) on the API and worker. Set it with
+  `connectors.privateHosts`:
 
   ```nix
-  services.rakazo-nix.units = {
-    api.environment.MCP_PRIVATE_HOSTS = "workstation.example.ts.net";
-    worker.environment.MCP_PRIVATE_HOSTS = "workstation.example.ts.net";
-  };
+  services.rakazo.server.connectors.privateHosts = [ "workstation.example.ts.net" ];
   ```
 
 - `MCP_ALLOW_PRIVATE_ENDPOINT` left unset. It would open every private and loopback

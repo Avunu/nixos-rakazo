@@ -47,7 +47,7 @@ testers.runNixOSTest {
         diskSize = 8192;
       };
 
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
         computers.provider = "none";
         signups.enable = true;
@@ -57,10 +57,7 @@ testers.runNixOSTest {
           "loopback.example.test"
           "linklocal.example.test"
         ];
-        units = {
-          api.environment.NODE_EXTRA_CA_CERTS = "${tls}/ca.pem";
-          worker.environment.NODE_EXTRA_CA_CERTS = "${tls}/ca.pem";
-        };
+        settings.NODE_EXTRA_CA_CERTS = "${tls}/ca.pem";
       };
 
       # A tailnet-range and a link-local address on this machine, and a resolver whose answers

@@ -8,35 +8,48 @@
 }:
 let
   inherit (lib) mkOption types;
-  cfg = config.services.rakazo-nix.connectors.beeper;
+  cfg = config.services.rakazo.client.connectors.beeper;
   # The server module's state folder, if it is on this host too.
   serverStateDir =
-    if config.services.rakazo-nix.enable or false then config.services.rakazo-nix.stateDir else null;
+    if config.services.rakazo.server.enable or false then
+      config.services.rakazo.server.stateDir
+    else
+      null;
 
   beeper-bridge = pkgs.callPackage ../../pkgs/beeper-bridge { };
 
-  # A string, so a secret file is never copied into the world-readable Nix store.
-  absolutePath = types.addCheck types.str (lib.hasPrefix "/") // {
-    description = "absolute path (as a string, so the file is not copied into the Nix store)";
-  };
+  inherit (import ../../lib/types.nix { inherit lib; }) settingsType envValue absolutePath;
 in
 {
-  options.services.rakazo-nix.connectors.beeper = {
+  options.services.rakazo.client.connectors.beeper = {
     enable = lib.mkEnableOption ''
       the read-only Beeper bridge: an MCP server on 127.0.0.1 that lets
       bots find and read Beeper chats, with no way to send, edit or delete.
       Get its Beeper token with `sudo beeper-bridge-login`, then give
       Rakazo an HTTPS address for it with `tailscale serve`
     '';
-    port = mkOption {
-      type = types.port;
-      default = 23380;
-      description = "Port on 127.0.0.1 the bridge listens on.";
-    };
-    beeperUrl = mkOption {
-      type = types.str;
-      default = "http://127.0.0.1:23373";
-      description = "Beeper Desktop API on this machine. Beeper Desktop must be running.";
+    settings = mkOption {
+      type = types.submodule {
+        freeformType = settingsType;
+        options = {
+          BRIDGE_PORT = mkOption {
+            type = types.port;
+            default = 23380;
+            description = "Port on 127.0.0.1 the bridge listens on.";
+          };
+          BEEPER_BASE_URL = mkOption {
+            type = types.str;
+            default = "http://127.0.0.1:23373";
+            description = "Beeper Desktop API on this machine. Beeper Desktop must be running.";
+          };
+        };
+      };
+      default = { };
+      description = ''
+        The bridge's environment: each key is a variable the bridge reads. Defaults:
+        BRIDGE_PORT 23380 and BEEPER_BASE_URL http://127.0.0.1:23373. BRIDGE_HOST is
+        always 127.0.0.1, so setting it to anything else is an evaluation error.
+      '';
     };
     tokenFile = mkOption {
       type = absolutePath;
@@ -78,6 +91,9 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Loopback only: the bridge is reached through `tailscale serve`, never on the network.
+    services.rakazo.client.connectors.beeper.settings.BRIDGE_HOST = "127.0.0.1";
+
     systemd.services.beeper-bridge = {
       description = "Read-only Beeper bridge for Rakazo bots";
       wantedBy = [ "multi-user.target" ];
@@ -86,11 +102,7 @@ in
         ConditionPathExists = cfg.tokenFile;
         StartLimitIntervalSec = 0;
       };
-      environment = {
-        BEEPER_BASE_URL = cfg.beeperUrl;
-        BRIDGE_HOST = "127.0.0.1";
-        BRIDGE_PORT = toString cfg.port;
-      };
+      environment = lib.mapAttrs (_: envValue) cfg.settings;
       serviceConfig = {
         ExecStart = lib.getExe beeper-bridge;
         LoadCredential = [
@@ -166,11 +178,11 @@ in
       serverStateDir == null && dirOf cfg.tokenFile == "/var/lib/rakazo"
     ) "d /var/lib/rakazo 0755 root root -";
 
-    services.rakazo-nix.hostCheck.args = {
-      beeperBridgeUrl = "http://127.0.0.1:${toString cfg.port}";
+    services.rakazo.internal.hostCheck.args = {
+      beeperBridgeUrl = "http://127.0.0.1:${toString cfg.settings.BRIDGE_PORT}";
       beeperBridgeKeyFile = if cfg.keyFile == null then "" else cfg.keyFile;
       beeperTokenFile = cfg.tokenFile;
-      inherit (cfg) beeperUrl;
+      beeperUrl = cfg.settings.BEEPER_BASE_URL;
       beeperDesktopService = cfg.desktop.enable;
       beeperDesktopUser = cfg.desktop.user;
     };
@@ -179,22 +191,22 @@ in
       {
         assertion = !cfg.desktop.enable || cfg.desktop.user != null;
         message = ''
-          services.rakazo-nix.connectors.beeper.desktop.enable needs
-          services.rakazo-nix.connectors.beeper.desktop.user: the user whose graphical
+          services.rakazo.client.connectors.beeper.desktop.enable needs
+          services.rakazo.client.connectors.beeper.desktop.user: the user whose graphical
           session runs Beeper Desktop.
         '';
       }
       {
         assertion = cfg.keyFile != null;
         message = ''
-          services.rakazo-nix.connectors.beeper.enable needs
-          services.rakazo-nix.connectors.beeper.keyFile: a root-only key file, for example
+          services.rakazo.client.connectors.beeper.enable needs
+          services.rakazo.client.connectors.beeper.keyFile: a root-only key file, for example
           an agenix secret made with `openssl rand -hex 32`.
         '';
       }
       {
         assertion = cfg.keyFile == null || !(lib.hasPrefix builtins.storeDir cfg.keyFile);
-        message = "services.rakazo-nix.connectors.beeper.keyFile is in the Nix store, which every user can read.";
+        message = "services.rakazo.client.connectors.beeper.keyFile is in the Nix store, which every user can read.";
       }
     ];
   };

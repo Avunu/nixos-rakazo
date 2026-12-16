@@ -48,17 +48,17 @@ testers.runNixOSTest {
     {
       imports = [
         nixosModules.server
-        nixosModules.desktop
+        nixosModules.client
         ./support/test-secrets.nix
         ./support/test-connector-key.nix
       ];
-      services.rakazo-nix = {
+      services.rakazo.server = {
         enable = true;
-        connectors.beeper.enable = true;
         # The stack never starts here, so a tiny stand-in keeps the image
         # option valid without pulling the real multi-GB image.
         images.computer = standin;
       };
+      services.rakazo.client.connectors.beeper.enable = true;
       systemd.targets.rakazo.wantedBy = lib.mkForce [ ];
       systemd.services.fake-beeper = {
         wantedBy = [ "multi-user.target" ];

@@ -34,7 +34,7 @@ testers.runNixOSTest {
     { pkgs, ... }:
     {
       imports = [
-        nixosModules.desktop
+        nixosModules.client
         "${nixpkgs}/nixos/tests/common/x11.nix"
         "${nixpkgs}/nixos/tests/common/user-account.nix"
       ];
@@ -43,7 +43,7 @@ testers.runNixOSTest {
       virtualisation.cores = 4;
       environment.systemPackages = [ pkgs.xdotool ];
 
-      services.rakazo-nix = {
+      services.rakazo.client = {
         desktop.enable = true;
         cli.enable = true;
       };

@@ -1,13 +1,13 @@
-# rakazo-nix
+# nixos-rakazo
 
-Nix packaging for [Rakazo](https://github.com/elie222/rakazo), an AI-agent app whose bots each work on a Linux desktop of their own: a NixOS server module, a desktop module, and a development shell for Rakazo itself.
+Nix packaging for [Rakazo](https://github.com/elie222/rakazo), an AI-agent app whose bots each work on a Linux desktop of their own: a NixOS server module, a client module, and a development shell for Rakazo itself.
 
-**Documentation:** [docs.avunu.net/rakazo-nix/](https://docs.avunu.net/rakazo-nix/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
+**Documentation:** [docs.avunu.net/nixos-rakazo/](https://docs.avunu.net/nixos-rakazo/). The same pages are in [`docs/`](docs/README.md), so they also read on GitHub.
 
 ## What it provides
 
 -   **A server**, `nixosModules.server`: the API, worker, web UI and PostgreSQL as hardened native systemd units, with snapshots before each migration, daily backups, a `rakazo-check` command and an optional Cloudflare tunnel. Bot computers run on Docker or Incus.
--   **A desktop module**, `nixosModules.desktop`: gives bots read-only access to things on your own machine (a Beeper bridge, meeting transcription) and installs the desktop app and command-line client.
+-   **A client module**, `nixosModules.client`: gives bots read-only access to things on your own machine (a Beeper bridge, meeting transcription) and installs the desktop app and command-line client.
 -   **A development environment**, `flakeModules.default`: a [devenv](https://devenv.sh/) shell for an upstream checkout, set up by the `workspace` template.
 
 The server is built from Rakazo's pnpm lock at one pinned commit, and a check fails when upstream's Compose file and this packaging drift apart.
@@ -16,11 +16,11 @@ The server is built from Rakazo's pnpm lock at one pinned commit, and a check fa
 
 ```nix
 # flake inputs
-rakazo-nix.url = "github:Avunu/rakazo-nix/release";
+nixos-rakazo.url = "github:Avunu/nixos-rakazo/release";
 
 # a host's configuration
-imports = [ inputs.rakazo-nix.nixosModules.server ];
-services.rakazo-nix = {
+imports = [ inputs.nixos-rakazo.nixosModules.server ];
+services.rakazo.server = {
   enable = true;
   secretsFile = config.age.secrets.rakazo-env.path; # a root-only file outside the store
   publicUrl = "https://rakazo.example.com";
@@ -38,7 +38,7 @@ services.rakazo-nix = {
 | use my own machine with it | [Desktop](docs/desktop/README.md), [Beeper](docs/desktop/beeper.md), [Meetings](docs/desktop/meetings.md), [Connectors](docs/desktop/connectors.md) |
 | work on Rakazo | [Development](docs/development/README.md) |
 | back up, upgrade or roll back | [Operations](docs/reference/operations.md) |
-| look up an option or output | [Options](docs/reference/options.md), [Flake outputs](docs/reference/outputs.md) |
+| look up an option or output | [Server options](docs/reference/options-server.md), [client options](docs/reference/options-client.md), [Flake outputs](docs/reference/outputs.md) |
 | understand what runs | [Architecture](docs/reference/architecture.md) |
 | fix an error | [Troubleshooting](docs/reference/troubleshooting.md) |
 

@@ -1,6 +1,6 @@
 ---
 title: Architecture
-description: The systemd units rakazo-nix runs, how secrets reach them, how bot computers are kept off the host's network, and what pins the upstream source.
+description: The systemd units nixos-rakazo runs, how secrets reach them, how bot computers are kept off the host's network, and what pins the upstream source.
 order: 3
 tags: [reference, architecture, security]
 updated: 2026-12-11
@@ -15,7 +15,7 @@ updated: 2026-12-11
 | `postgresql.service` | boot | PostgreSQL 18 on 127.0.0.1 and ::1, with database `rakazo` and owner role `rakazo`, which has no password. |
 | `rakazo-secrets-valid` | each stack start | Runs `rakazo-secrets validate` on the secrets file. Changes nothing. |
 | `rakazo-migrate` | each stack start | Takes a verified snapshot, applies migrations as the owner (user `rakazo-migrate`, over the socket) and creates or updates the `rakazo_app` login. The API and worker require it. |
-| `rakazo-api` | after the migration | The API, on `apiPort` (3100). |
+| `rakazo-api` | after the migration | The API, on `API_PORT` (3100, in `settings`). |
 | `rakazo-worker` | after the migration | The background worker. |
 | `rakazo-web` | after the API | The web UI, on `webPort` (5173), as user `rakazo-web`. It proxies to the API. |
 | `rakazo-worker-health`, `rakazo-worker-restart` | timer, every minute | Run upstream's worker health check; three failures in a row restart the worker. |

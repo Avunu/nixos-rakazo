@@ -39,10 +39,10 @@ jobs:
         with:
           determinate: false
 
-      - name: rakazo-nix and committed
+      - name: nixos-rakazo-tools and committed
         run: |
           set -euo pipefail
-          for package in rakazo-nix-tools committed; do
+          for package in nixos-rakazo-tools committed; do
             echo "$(nix build --no-link --print-out-paths ".#$package")/bin" >> "$GITHUB_PATH"
           done
 

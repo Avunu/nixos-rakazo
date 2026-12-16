@@ -13,7 +13,7 @@ let
     (nixpkgs.lib.nixosSystem {
       inherit system;
       modules = [
-        nixosModules.desktop
+        nixosModules.client
         {
           boot.loader.grub.device = "nodev";
           fileSystems."/" = {
@@ -22,7 +22,7 @@ let
           };
           system.stateVersion = "26.11";
           users.users.alice.isNormalUser = true;
-          services.rakazo-nix.meetings = {
+          services.rakazo.client.meetings = {
             enable = true;
             user = "alice";
           };
@@ -34,12 +34,11 @@ let
   evaluates = config: builtins.unsafeDiscardStringContext config.system.build.toplevel.drvPath;
 
   withToken = evalHost {
-    services.rakazo-nix.meetings.hfTokenFile = "/var/lib/meetings/hf-token";
-    services.rakazo-nix.meetings.recorder.voiceModel = "/etc/piper/voice/en_US-amy-medium.onnx";
+    services.rakazo.client.meetings.hfTokenFile = "/var/lib/meetings/hf-token";
   };
   storeToken = builtins.tryEval (
     evaluates (evalHost {
-      services.rakazo-nix.meetings.hfTokenFile = ./meetings-eval.nix;
+      services.rakazo.client.meetings.hfTokenFile = ./meetings-eval.nix;
     })
   );
 in

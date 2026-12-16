@@ -7,15 +7,15 @@ tags: [desktop, meetings]
 updated: 2026-12-11
 ---
 
-The desktop module, `nixosModules.desktop`, also turns recordings into Markdown transcripts the bots
+The client module, `nixosModules.client`, also turns recordings into Markdown transcripts the bots
 can read (`meetings.enable`). It installs `meeting-record`, which records a call with no bot joining it
 (your mic plus whatever the speakers play, through PipeWire). It also runs a background service
 that transcribes anything you drop in `~/Meetings/inbox` with whisperx. Everything runs on this
 machine. The first run downloads the speech models (about 1 GB for `small`) from Hugging Face.
 
 ```nix
-imports = [ inputs.rakazo-nix.nixosModules.desktop ];
-services.rakazo-nix.meetings = {
+imports = [ inputs.nixos-rakazo.nixosModules.client ];
+services.rakazo.client.meetings = {
   enable = true;
   user = "your-user";
   # Optional, for speaker labels: a Hugging Face read token, after accepting the
@@ -59,8 +59,7 @@ Then add it in Settings → Bar, or put `[widget.meetings]` with `type =
 "rakazo/meeting-recorder:recorder"` in `~/.local/state/noctalia/settings.toml` and list
 `"meetings"` in a bar. Right-click opens the transcripts folder. The notifications come from
 `meeting-notify`, a user service in the desktop session (`recorder.notify.enable`,
-`journalctl --user -u meeting-notify`). Set `recorder.voiceModel` to a Piper voice to hear "let
-everyone know this call is being recorded" when recording starts.
+`journalctl --user -u meeting-notify`).
 
 `journalctl -u meeting-transcribe` shows each run. Transcription runs at idle priority, so it
 won't slow a call down. On a laptop CPU, `small` takes roughly as long as the recording. Set

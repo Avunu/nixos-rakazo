@@ -7,21 +7,21 @@ tags: [desktop, connectors]
 updated: 2026-12-11
 ---
 
-`nixosModules.desktop` is for the machine you sit at. It works with or without the server
+`nixosModules.client` is for the machine you sit at. It works with or without the server
 module on the same host, and starts no server.
 
 ```nix
 {
-  imports = [ inputs.rakazo-nix.nixosModules.desktop ];
+  imports = [ inputs.nixos-rakazo.nixosModules.client ];
 
-  services.rakazo-nix = {
+  services.rakazo.client = {
     desktop.enable = true;
     cli.enable = true;
   };
 }
 ```
 
-| Option under `services.rakazo-nix` | What it adds |
+| Option under `services.rakazo.client` | What it adds |
 | --- | --- |
 | `desktop.enable` | Upstream's desktop app, `rakazo-desktop` |
 | `cli.enable` | Upstream's command-line client, `@rakazo/cli` |

@@ -30,7 +30,7 @@ in
 testers.runNixOSTest {
   name = "meetings-service";
   nodes.machine = {
-    imports = [ nixosModules.desktop ];
+    imports = [ nixosModules.client ];
     users.users.alice = {
       isNormalUser = true;
     };
@@ -38,7 +38,7 @@ testers.runNixOSTest {
       text = "hf_secret";
       mode = "0400";
     };
-    services.rakazo-nix.meetings = {
+    services.rakazo.client.meetings = {
       enable = true;
       user = "alice";
       whisperx = fakeWhisperx;

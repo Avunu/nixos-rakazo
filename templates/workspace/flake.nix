@@ -2,8 +2,8 @@
   description = "A workspace for developing Rakazo, with the upstream checkout in rakazo/";
 
   inputs = {
-    rakazo-nix.url = "github:Avunu/rakazo-nix/release";
-    nixpkgs.follows = "rakazo-nix/nixpkgs";
+    nixos-rakazo.url = "github:Avunu/nixos-rakazo/release";
+    nixpkgs.follows = "nixos-rakazo/nixpkgs";
   };
 
   # devenv's own tools are in its cache, not in cache.nixos.org.
@@ -15,9 +15,9 @@
   };
 
   outputs =
-    inputs@{ rakazo-nix, ... }:
-    rakazo-nix.lib.mkFlake { inherit inputs; } {
-      imports = [ rakazo-nix.flakeModules.default ];
+    inputs@{ nixos-rakazo, ... }:
+    nixos-rakazo.lib.mkFlake { inherit inputs; } {
+      imports = [ nixos-rakazo.flakeModules.default ];
       systems = [ "x86_64-linux" ];
     };
 }

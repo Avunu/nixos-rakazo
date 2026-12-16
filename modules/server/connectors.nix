@@ -3,7 +3,7 @@
 # docs/production/connectors.md.
 { config, lib, ... }:
 let
-  cfg = config.services.rakazo-nix;
+  cfg = config.services.rakazo.server;
   hosts = cfg.connectors.privateHosts;
   # A bare DNS name whose last label is not a number, so no IP address in any spelling.
   isHostname =
@@ -13,7 +13,7 @@ let
   invalid = lib.filter (name: !isHostname name) hosts;
 in
 {
-  options.services.rakazo-nix.connectors.privateHosts = lib.mkOption {
+  options.services.rakazo.server.connectors.privateHosts = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = [ ];
     example = [ "workstation.example.ts.net" ];
@@ -30,13 +30,11 @@ in
       {
         assertion = invalid == [ ];
         message = ''
-          services.rakazo-nix.connectors.privateHosts takes bare DNS names (no scheme, port,
+          services.rakazo.server.connectors.privateHosts takes bare DNS names (no scheme, port,
           path, wildcard, trailing dot or IP address): ${lib.concatStringsSep ", " invalid}
         '';
       }
     ];
-    services.rakazo-nix.units = lib.genAttrs [ "api" "worker" ] (_: {
-      environment.MCP_PRIVATE_HOSTS = lib.concatStringsSep "," hosts;
-    });
+    services.rakazo.server.settings.MCP_PRIVATE_HOSTS = lib.concatStringsSep "," hosts;
   };
 }
