@@ -1,4 +1,4 @@
-# nixos-rakazo-tools (py/rakazo_nix_tools), the repository's own command. It is built here
+# nixos-rakazo-tools (py/nixos_rakazo_tools), the repository's own command. It is built here
 # rather than in pkgs/ because it stands on devops-nix's standards-core, and
 # packages in pkgs/ get no flake inputs.
 { inputs, ... }:
@@ -11,7 +11,7 @@
     }:
     {
       packages = {
-        nixos-rakazo-tools = import ../py/rakazo_nix_tools/package.nix {
+        nixos-rakazo-tools = import ../py/nixos_rakazo_tools/package.nix {
           inherit pkgs;
           base = inputs.devops-nix.lib;
           coreRev = inputs.devops-nix.rev or null;

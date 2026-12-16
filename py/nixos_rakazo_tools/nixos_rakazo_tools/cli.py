@@ -1,4 +1,4 @@
-"""``rakazo-nix policy``: standards-core's commit-msg and pull request rules.
+"""``nixos-rakazo policy``: standards-core's commit-msg and pull request rules.
 
 standards-core's other commands keep managed files and rulesets in other repositories.
 This one has none of those to manage, so ``policy`` is the only command offered.
@@ -11,11 +11,11 @@ from collections.abc import Sequence
 
 from standards_core import cli
 
-from rakazo_nix_tools.product import PRODUCT
+from nixos_rakazo_tools.product import PRODUCT
 
 USAGE = """\
-usage: rakazo-nix policy (--commit-msg-file F | --pr) --major-free [--base-branch B]
-       rakazo-nix --version
+usage: nixos-rakazo policy (--commit-msg-file F | --pr) --major-free [--base-branch B]
+       nixos-rakazo --version
 """
 
 

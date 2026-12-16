@@ -54,4 +54,4 @@ Packages, checks and the dev shell are built for `x86_64-linux` only.
 
 The VM tests use a stand-in bot computer image and never download the real one. Building a host that enables the module does download it.
 
-`nix develop` gives a shell with the formatter, linters and `rakazo-nix`; `nix fmt` formats the Nix files.
+`nix develop` gives a shell with the formatter, linters and `nixos-rakazo`; `nix fmt` formats the Nix files.

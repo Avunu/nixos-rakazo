@@ -1,4 +1,4 @@
-# `rakazo-nix`: the python package beside this file, on devops-nix's
+# `nixos-rakazo`: the python package beside this file, on devops-nix's
 # standards-core, with the programs it runs on its PATH. Its tests are the check phase.
 {
   pkgs,
@@ -13,7 +13,7 @@ let
     rev = coreRev;
   };
   package = python.pkgs.buildPythonPackage {
-    pname = "rakazo-nix-tools";
+    pname = "nixos-rakazo-tools";
     inherit ((lib.importTOML ./pyproject.toml).project) version;
     pyproject = true;
     src = lib.fileset.toSource {
@@ -37,23 +37,23 @@ let
       export HOME=$TMPDIR
       export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
     '';
-    pythonImportsCheck = [ "rakazo_nix_tools.cli" ];
+    pythonImportsCheck = [ "nixos_rakazo_tools.cli" ];
   };
   env = python.withPackages (_: [ package ]);
 in
 pkgs.writeShellApplication {
-  name = "rakazo-nix";
+  name = "nixos-rakazo";
   runtimeInputs = [
     pkgs.committed
     pkgs.gh
     pkgs.git
   ];
   text = ''
-    exec ${env}/bin/python3 -I -m rakazo_nix_tools "$@"
+    exec ${env}/bin/python3 -I -m nixos_rakazo_tools "$@"
   '';
   passthru = { inherit package; };
   meta = {
-    description = "rakazo-nix's repository tools: the commit and pull request policy";
+    description = "nixos-rakazo's repository tools: the commit and pull request policy";
     license = lib.licenses.mit;
   };
 }
